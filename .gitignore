@@ -1,0 +1,11 @@
+.env*
+!.env.example
+.DS_Store
+output/
+android/
+samples/
+runners.svg
+HACKATHON.md
+CHECKPOINT.md
+PLAN.md
+node_modules/

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f7fb">
+  <title>VaaniPay</title>
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="/icon.svg" width="36" height="36" alt="">VaaniPay</div>
+    <label class="language">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/></svg>
+      <select id="language" aria-label="Language"></select>
+    </label>
+  </header>
+  <main>
+    <div class="heading">
+      <h1 id="title"></h1>
+      <button id="switch">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v5h5M3.5 10a9 9 0 1 1 2 8M12 7v5l3 2"/></svg>
+        <span></span>
+      </button>
+    </div>
+    <p id="storage" role="alert"></p>
+    <div id="layout">
+      <div>
+        <section class="wallet">
+          <div><span data-text="demo"></span><strong id="balance"></strong></div>
+          <div><span id="metric"></span><strong id="available"></strong></div>
+          <div class="reserved">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 14v3"/></svg>
+            <span data-text="rent"></span><b id="rent"></b>
+          </div>
+        </section>
+        <section id="picker">
+          <h2 id="choose" data-text="choose"></h2>
+          <div id="choices" role="group" aria-labelledby="choose"></div>
+        </section>
+      </div>
+      <section id="checkout" class="panel">
+        <div class="fields">
+          <label class="field">
+            <span data-text="price"></span>
+            <span class="amount">₹<input id="price" inputmode="numeric" autocomplete="off" aria-describedby="invalid" value="3,000">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4"/></svg>
+            </span>
+          </label>
+          <label class="field" id="requestField" hidden>
+            <span data-text="request"></span>
+            <span class="amount">₹<input id="cost" inputmode="numeric" autocomplete="off" aria-describedby="invalid" value="3,300">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4"/></svg>
+            </span>
+          </label>
+        </div>
+        <p id="invalid" role="alert"></p>
+        <label class="compare"><span data-text="compare"></span><input type="checkbox" id="compare" role="switch"></label>
+        <div class="line total" aria-live="polite"><span id="outcome"></span><strong id="left"></strong></div>
+        <p id="warning" role="alert"></p>
+        <button id="listen">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16"/><path id="symbol" d="M13 9.5v13l10-6.5z"/></svg>
+          <span id="voiceLabel"></span><span id="wave" aria-hidden="true"></span>
+        </button>
+        <p id="transcript"></p>
+        <p id="error" role="alert"></p>
+        <div class="actions">
+          <button id="skip"></button>
+          <button id="pay" class="primary"><span data-text="pay"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+        </div>
+      </section>
+      <section id="history" class="panel" hidden>
+        <p id="empty" data-text="empty"></p>
+        <ol id="list"></ol>
+        <button id="clear" data-text="reset"></button>
+      </section>
+    </div>
+    <footer><span id="provider"></span><span data-text="noMoney"></span></footer>
+  </main>
+  <dialog id="receipt" aria-labelledby="result">
+    <img id="receiptImage" width="80" height="80" alt="">
+    <h2 id="result"></h2>
+    <div class="line"><span id="item"></span><strong id="receiptPrice"></strong></div>
+    <div class="line"><span data-text="balance"></span><strong id="after"></strong></div>
+    <div class="line"><span data-text="available"></span><strong id="remaining"></strong></div>
+    <div class="actions"><button id="view" data-text="history"></button><button id="done" class="primary" data-text="done"></button></div>
+  </dialog>
+  <dialog id="confirm" aria-labelledby="question">
+    <h2 id="question" data-text="confirmReset"></h2>
+    <div class="actions"><button id="cancel" data-text="cancel" autofocus></button><button id="reset" class="primary" data-text="reset"></button></div>
+  </dialog>
+</body>
+</html>
