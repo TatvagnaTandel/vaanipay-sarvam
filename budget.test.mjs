@@ -205,3 +205,18 @@ test('only a separate exact confirmation phrase can approve a voice payment', ()
   assert.equal(liteReply('Payment confirm.', 'hi'), 'confirm')
   assert.equal(liteReply('Payment confirm.', 'gu'), 'confirm')
 })
+
+test('tracker expenses reduce both checkout allowances without debiting the wallet', () => {
+  const state = {...checkout, price:250, cost:250, balance:7700, weekSpent:300, trackerSpent:2950}
+  assert.equal(available(state), 250)
+  assert.equal(preview(state).left, 0)
+  assert.match(liteSpeech(liteOrder(order, state)), /250 rupees left this week.*0 rupees will remain/)
+  const blocked = {...state, trackerSpent:2951}
+  assert.equal(preview(blocked).confirmation, null)
+  assert.equal(liteOrder(order, blocked).stage, 'blocked')
+  assert.throws(() => paymentReceipt(blocked))
+  assert.equal(available({...state, trackerSpent:10000}), 0)
+  assert.equal(available({...state, balance:4600}), 100)
+  for (const trackerSpent of [-1, 0.1, '300', null, 100000001])
+    assert.throws(() => available({...state, trackerSpent}), RangeError)
+})

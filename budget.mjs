@@ -51,12 +51,13 @@ export function spentThisWeek(entries, now = Date.now()) {
   return entries.reduce((sum, e) => e.status === 'paid' && e.at >= start && e.at <= now ? sum + e.cost : sum, 0)
 }
 
-function remainingBudget({balance, weekLimit = maxWeekLimit, weekSpent = 0}) {
+function remainingBudget({balance, weekLimit = maxWeekLimit, weekSpent = 0, trackerSpent = 0}) {
   if (!Number.isInteger(balance) || balance < rent || balance > wallet
     || !Number.isInteger(weekLimit) || weekLimit < 1 || weekLimit > maxWeekLimit
-    || !Number.isInteger(weekSpent) || weekSpent < 0 || weekSpent > wallet - balance)
+    || !Number.isInteger(weekSpent) || weekSpent < 0 || weekSpent > wallet - balance
+    || !Number.isInteger(trackerSpent) || trackerSpent < 0 || trackerSpent > 100_000_000)
     throw new RangeError('Invalid budget')
-  return Math.min(balance - rent, weekLimit - weekSpent)
+  return Math.min(balance - rent, weekLimit - weekSpent - trackerSpent)
 }
 
 export function available(data) {
@@ -132,13 +133,13 @@ export function balanceOf(entries) {
 }
 
 export function liteOrder({intent, amount, category, payee}, checkout) {
-  const {balance, weekLimit, weekSpent, lang, comparing, price, cost} = checkout
+  const {balance, weekLimit, weekSpent, trackerSpent, lang, comparing, price, cost} = checkout
   if (intent !== 'pay' || checkout.corrupt || !Number.isInteger(payee) || !contacts[payee] || !validAmount(amount)) return {stage:'invalid'}
   if (checkRecipient(checkout.payee, checkout.upi) !== 'matched' || (comparing && payee !== checkout.payee))
     return {stage:'conflict'}
   if (comparing && (!price || !cost || amount !== price || amount !== cost)) return {stage:'amountConflict'}
   const data = {lite:true, price:amount, cost:amount, payee, upi:contacts[payee].id,
-    category:comparing ? checkout.category : category, balance, weekLimit, weekSpent, lang}
+    category:comparing ? checkout.category : category, balance, weekLimit, weekSpent, trackerSpent, lang}
   return {...data, stage:preview(data).blocked ? 'blocked' : 'check'}
 }
 

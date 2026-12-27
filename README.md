@@ -6,7 +6,11 @@ When the price and recipient match, VaaniPay tells you how much you can spend th
 
 **All payments are simulated.** The wallet, contacts and UPI Lite flow are fictional. VaaniPay has no connection to a bank or the UPI network.
 
-[Run locally](#run-locally) · [Try the Gujarati demo](#try-the-gujarati-demo) · [Pay by voice](#pay-by-voice) · [Sarvam features](#sarvam-features) · [Watch the 15-second Hindi price check](https://drive.google.com/file/d/1pmieyZtZaFaH5YAL1o-73eGncWG9b8pV/view)
+**[Open the public demo](https://vaanipay-sarvam.winners-0695.chatgpt.site/)** and tap **Pay Riya 250 rupees** to hear a prerecorded Sarvam confirmation. Try the weekly budget, tracker CSV, recipient check and sample receipt without a key. Custom speech and microphone input depend on browser support.
+
+The public demo uses local rules for questions and a fixed sample receipt. [Run the full app locally](#run-locally) with your own credentials to use the live Sarvam APIs, receipt uploads and private agents described below.
+
+[Run locally](#run-locally) · [Try the Gujarati demo](#try-the-gujarati-demo) · [Use a tracker CSV](#use-a-tracker-csv) · [Pay by voice](#pay-by-voice) · [Sarvam features](#sarvam-features) · [Watch the 15-second Hindi price check](https://drive.google.com/file/d/1pmieyZtZaFaH5YAL1o-73eGncWG9b8pV/view)
 
 <p align="center">
   <img src="docs/checkout.png" width="31%" alt="The demo wallet has ₹3,500 available this week. Buying ₹3,000 shoes would leave ₹500.">
@@ -52,23 +56,37 @@ Start with an empty history and the default ₹3,500 weekly budget. Leave **Chec
 
 ## Try the weekly budget
 
-Tap **Weekly budget** in the wallet to set a limit from ₹1 to ₹3,500. The editor shows spending so far, the money left after rent and the amount you can still spend. Only completed demo payments count. Both tap and voice checkout use the lower of the remaining weekly allowance and the wallet balance after rent.
+Tap **Weekly budget** in the wallet to set a limit from ₹1 to ₹3,500. The editor shows spending so far, the money left after rent and the amount you can still spend. The weekly allowance accounts for completed demo payments and any tracker total you apply. Both tap and voice checkout use the lower of the remaining weekly allowance and the wallet balance after rent.
 
 For example, after buying the ₹3,000 shoes, lower the limit to ₹3,200. You still have ₹500 after rent, but only ₹200 left in the weekly budget. A ₹250 payment is now ₹50 over budget. It is blocked before confirmation.
 
 The spending counter resets every Monday at midnight in India. The balance and saved limit carry over. **History** shows a separate rolling seven-day recap. **History → Reset demo** clears the local entries and restores ₹8,000. It keeps your chosen weekly limit.
 
+## Use a tracker CSV
+
+Keep your expense tracker and use VaaniPay to check the next purchase. The web app exchanges files manually. It has no background access to your tracker.
+
+1. With an empty demo wallet history and a ₹3,500 limit, open **Tracker CSV → Try sample**. Check the two expenses totalling ₹2,850 and the excluded income. Tap **Use this total**.
+2. The weekly allowance drops to ₹650. The demo wallet still holds ₹8,000. **Pay by voice** and say “Pay Aman 300 rupees.” The review should show ₹350 left after payment. Confirm or cancel.
+3. Return to **Tracker CSV** to remove the total or download **Export demo payments**. Test imports in a sandbox ledger because these payments are fictional.
+
+For another tracker, choose a UTF-8 CSV with a header row, a date and an INR amount. The [importer](tracker-csv.mjs) accepts comma, tab and semicolon delimiters up to 2 MiB, 128 columns and 20,000 data rows. Check the selected columns and day/month order. ISO dates work directly. It uses the calendar date as written, Monday through today in India. Choose positive or negative expenses, or map a type column where Expense, Debit and DR count. A column named Currency must contain INR or ₹ for this week. Without that column the app assumes INR.
+
+The preview shows the included count, skipped rows and exact total. VaaniPay rounds up once to a whole rupee for the budget. Reimporting replaces the saved total. It expires on Monday and stays separate from the demo history, spending answers and Cowork recap. Refresh the file after spending elsewhere.
+
+The [download](tracker.mjs) includes all confirmed demo payments with Date, Amount, Type, Category, Currency and ID. It omits notes, payee details and skipped or declined requests. Map columns as required by your tracker and import each ID only once. VaaniPay skips rows that retain the exact `VP-DEMO-…` ID in a cell. If the tracker drops IDs, remove those demo rows before bringing the file back.
+
 ## Pay by voice
 
-Tap **Pay by voice** and wait for the tone before each reply. Use fictional details and never speak a PIN.
+Tap **Pay by voice**. The microphone starts as soon as permission is granted. Speak after the tone. Use fictional details and never speak a PIN.
 
 1. Ask “How much can I spend?” or “How much have I spent?” You can also go straight to a transfer.
-2. Say “Pay Riya 250 rupees.” Check the weekly amounts, recipient and spelled-out ID. The other demo contacts are Aman Patel and Neha Rao.
+2. Say “Pay Aman 300 rupees.” Check that the screen shows Aman Patel and `aman@demo`. From the initial ₹3,500 allowance, this would leave ₹3,200. The other demo contacts are Riya Shah and Neha Rao.
 3. Say **“I confirm this payment”** or **“Cancel”**. You can check a completed transfer in **History**.
 
 The UPI Lite demo draws from the same wallet. Each session allows up to three questions or commands and one payment attempt of ₹1 to ₹1,000. When **Check UPI request** is on, the spoken recipient and amount must match the selected contact, agreed price and requested amount.
 
-The [voice flow](voice-pay.mjs) sends short recordings to Saaras. Sarvam 105B interprets the initial command. [Local checks](spoken-order.mjs) verify the name and amount against the transcript. VaaniPay reads back the details, then listens for a separate [confirmation or cancellation phrase](lite-copy.mjs). An unclear reply, a changed checkout, leaving the tab or a confirmation received more than 30 seconds after readback stops the transfer. Speech recognition can make mistakes and cannot verify who spoke.
+The [voice flow](voice-pay.mjs) sends short recordings to Saaras. VaaniPay [parses simple payment commands locally](spoken-order.mjs) and asks Sarvam 105B to interpret other requests. It checks the name and amount against the transcript. VaaniPay reads back the details, then listens for a separate [confirmation or cancellation phrase](lite-copy.mjs). An unclear reply, a changed checkout, leaving the tab or a confirmation received more than 30 seconds after readback stops the transfer. Speech recognition can make mistakes and cannot verify who spoke.
 
 ## Try the recipient check
 
@@ -104,7 +122,7 @@ English · हिन्दी · ગુજરાતી · मराठी · ব
 
 | Where | What happens |
 | --- | --- |
-| **Listen**, **Review purchase** and receipts | [Bulbul](voice.mjs) reads validated amounts, demo contact details and the payment outcome. The recorded demo uses Sarvam's latest TTS model. The public code defaults to Bulbul Flash. |
+| **Listen**, **Review purchase** and receipts | [Bulbul](voice.mjs) reads validated amounts, demo contact details and the payment outcome. The recorded demo uses Sarvam's latest TTS model. Voice-payment confirmations and receipts use Bulbul Flash to reduce the wait for new amounts. |
 | **Pay by voice** and **Ask Vaani → Speak** | [Saaras](hearing.mjs) transcribes the payment turns or a question of up to 25 seconds. You can edit a question before tapping **Check**. |
 | **Ask Vaani → Check** | [Sarvam 105B](advice.mjs) identifies purchases and spending questions. It also interprets [spoken payment orders](spoken-order.mjs). The app checks the amounts and confirmation phrase locally. |
 | **Ask Vaani → Compare answers** | [Token Factory](advice.mjs) runs Gemma 4 alongside 105B. Try the shoes example and compare the two readings of ₹3,000 and ₹3,300. |
@@ -139,13 +157,15 @@ Try a ₹250 purchase with ₹500 left this week. Ask “How much would I have l
 
 ## Data and credits
 
-Use synthetic data only. The language setting, weekly limit and ledger stay in browser storage. Keys stay on the server. Never enter real credentials, account information or private receipts.
+Use synthetic data only. The language setting, weekly limit and ledger stay in browser storage. CSV files are parsed in the browser. Only the week and aggregate paise are saved from an import. Voice checks can send budget amounts derived from that total to Sarvam. Keys stay on the server. Never enter real credentials, account information or private receipts.
 
 - Sarvam processes recordings, speech prompts, receipt images and generated summaries when you use those tools. **Check** sends the submitted question or note to 105B and Prism, and to Gemma 4 if you select comparison. Scanned merchant names also go to Prism.
 - The app checks the recipient field locally. Speech uses fictional contacts and excludes unrecognized IDs. The [server](samvaad.mjs) signs a single-use WebSocket URL for Voice Agents. The browser sends the selected language, simulated checkout figures, recipient check result, blocked status and microphone audio. Closing the dialog or hiding the tab stops the microphone.
 - **Ask Cowork** sends the language, aggregate amounts and preset tips. It excludes individual transactions, notes and recipient IDs. The dedicated [Cowork session](https://docs.sarvam.ai/managed-agents/features/sessions-and-history) retains previous turns and accepts one at a time. Use it for one demo user only. **Reset demo** clears local entries only.
 
-API calls can use credits. The server keeps the most recent speech clip in memory. The page reuses a pending or finished Hindi dub while the seven-day total stays the same. Reloading and requesting another dub can start another paid job.
+API calls can use credits. The server keeps up to 32 speech requests in memory and saves up to 96 generated Hindi WAV files in `~/.cache/vaanipay/hi/` across restarts. Replays reuse the exact spoken text, model, language and voice settings. A new prompt may take a few seconds to generate. These files can contain demo names, amounts and balances. To clear them, stop the server and remove that folder. Microphone recordings are never saved there.
+
+The page reuses a pending or finished Hindi dub while the seven-day total stays the same. Reloading and requesting another dub can start another paid job.
 
 ## Tests
 

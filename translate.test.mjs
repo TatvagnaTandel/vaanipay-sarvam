@@ -97,3 +97,8 @@ test('validates locally before fetching and sanitizes provider errors', async t 
   assert.equal(request.mock.callCount(), 0)
   await assert.rejects(translateBudget(purchase, 'test-key'), { status: 502, message: 'Sarvam could not translate the budget.' })
 })
+
+test('translation retains imported spending in the weekly check', async () => {
+  const result = await translateBudget({...purchase, lang:'hi', trackerSpent:600})
+  assert.match(result.text, /2900 rupees left this week.*100 rupees over/)
+})

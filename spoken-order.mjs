@@ -102,15 +102,15 @@ function parseIndic(source) {
   return total + (last ?? 0)
 }
 
-function amountMatches(source, amount) {
+function parseAmount(source) {
   if (/\p{N}/u.test(source)) {
-    return /^(?:[1-9]\d{0,4}|[1-9]\d?,\d{3})$/.test(source) && Number(source.replaceAll(',', '')) === amount
+    return /^(?:[1-9]\d{0,4}|[1-9]\d?,\d{3})$/.test(source) ? Number(source.replaceAll(',', '')) : null
   }
-  if (!/^[\p{L}\p{M}]+(?:[ -][\p{L}\p{M}]+)*$/u.test(source)) return false
+  if (!/^[\p{L}\p{M}]+(?:[ -][\p{L}\p{M}]+)*$/u.test(source)) return null
   const spelling = source.replaceAll('-', ' ')
-  if (englishNumber.test(spelling)) return parseEnglish(spelling) === amount
+  if (englishNumber.test(spelling)) return parseEnglish(spelling)
   // shortcut: known number-word forms are covered, extend the list as validated transcripts come in.
-  return parseIndic(spelling) === amount
+  return parseIndic(spelling)
 }
 
 function commandCategory(text) {
@@ -139,7 +139,7 @@ function payment(value, text, spoken, recipients) {
       amountSource.length > 120 || !text.includes(amountSource)) return unsupported
 
   const source = normalized(amountSource)
-  if (!amountMatches(source, amount)) return unsupported
+  if (parseAmount(source) !== amount) return unsupported
   const recipient = recipients[0]
   const withoutPayee = spoken.slice(0, recipient.index) + ' | ' + spoken.slice(recipient.index + recipient[0].length)
   const numeric = /\d/u.test(source)
@@ -154,10 +154,30 @@ function payment(value, text, spoken, recipients) {
   return category === undefined ? unsupported : { intent: 'pay', payee, amount, category }
 }
 
+function simplePayment(spoken, recipient) {
+  if (!recipient) return null
+  const payee = recipient.slice(1).indexOf(recipient[0])
+  if (payee === -1) return null
+  const prefix = spoken.slice(0, recipient.index)
+  const suffix = spoken.slice(recipient.index + recipient[0].length).replace(/[.!।]$/u, '')
+  // Saaras sometimes joins the currency to the number, as in “three HUNDREDRupees”.
+  const match = /^(?:pay|पे) $/u.test(prefix)
+    ? suffix.match(/^ (?:(?:₹ ?|inr |rs\.? ?)(.+)|(.+?) ?(?:rupees?|रुपये|रुपए))$/u)
+    : prefix === '' && suffix.match(/^ को (.+?) ?(?:रुपये|रुपए) (?:भेजो|भेज दो)$/u)
+  if (!match) return null
+  const source = match[1] ?? match[2]
+  const amount = source.length <= 120 ? parseAmount(source) : null
+  return amount >= 1 && amount <= 99999 ? { intent: 'pay', payee, amount, category: null } : null
+}
+
 export async function readOrder(text, apiKey) {
   const spoken = typeof text === 'string' && text.length <= 600 ? normalized(text) : ''
   const recipients = [...spoken.matchAll(recipientPattern)]
   if (recipients.length > 1 || /[@<>"“”«»{}\[\]`$€£¥−]/u.test(spoken)) return unsupported
+  if (typeof apiKey === 'string' && apiKey.trim()) {
+    const direct = simplePayment(spoken, recipients[0])
+    if (direct) return direct
+  }
   const result = await sarvam('/v2/chat/completions', text, apiKey, {
     model: 'sarvam-105b', reasoning_effort: 'none', temperature: 0, max_tokens: 180,
     response_format: { type: 'json_object' },

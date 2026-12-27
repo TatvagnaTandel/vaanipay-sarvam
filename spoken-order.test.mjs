@@ -6,6 +6,15 @@ const key = 'test-key'
 const unsupported = { intent: 'unsupported' }
 const completion = value => Response.json({ choices: [{ message: { content: JSON.stringify(value) } }] })
 
+test('reads exact Aman commands locally, including joined currency from Saaras', async t => {
+  const vendor = t.mock.method(globalThis, 'fetch', async () => assert.fail('Unexpected model call'))
+  for (const text of ['Pay Aman 300 rupees', 'Pay Aman Patel ₹300.', 'Pay Aman three hundred rupees.',
+    'Pay Aman three HUNDREDRupees', 'Pay Aman 300rupees.', 'पे अमन ३०० रुपये।', 'अमन को तीन सौ रुपये भेजो']) {
+    assert.deepEqual(await readOrder(text, key), {intent:'pay', payee:1, amount:300, category:null}, text)
+  }
+  assert.equal(vendor.mock.callCount(), 0)
+})
+
 test('reads one payment across checkout languages and checks native digits', async t => {
   let value
   const fetchMock = t.mock.method(globalThis, 'fetch', async () => completion(value))
@@ -42,7 +51,7 @@ test('checks evidence and value independently for number words', async t => {
   t.mock.method(globalThis, 'fetch', async () => completion(value))
   for (const [text, amountSource, amount, category = null] of [
     ['Send two thousand four hundred and fifty rupees to Aman for dining', 'two thousand four hundred and fifty', 2450, 2],
-    ['अमन को पाँच सौ पचास रुपये भेज दो', 'पाँच सौ पचास', 550],
+    ['कृपया अमन को पाँच सौ पचास रुपये भेज दो', 'पाँच सौ पचास', 550],
     ['અમનને પાંચસો પચાસ રૂપિયા મોકલો', 'પાંચસો પચાસ', 550],
     ['Aman ko paanch sau pachaas rupe bhej do', 'paanch sau pachaas', 550],
     ['अमनला पाचशे रुपये पाठवा', 'पाचशे', 500],
@@ -98,10 +107,15 @@ test('refuses unsafe or ambiguous payments even when the model requests payment'
     ['रिया को कुछ रुपये भेज दो', 'कुछ'],
     ['रिया को पाँच सौ नहीं भेज दो', 'पाँच सौ नहीं'],
     ['இரண்டு அல்லது ஐந்நூறு ரூபாய் ரியாவுக்கு அனுப்புங்கள்', 'இரண்டு அல்லது ஐந்நூறு'],
-    ['रिया को पाँच सौ रुपये भेज दो', 'पाँच सौ रुपये'],
-    ['Pay Riya 900 rupees'],
+    ['कृपया रिया को पाँच सौ रुपये भेज दो', 'पाँच सौ रुपये'],
+    ['Please pay Riya 900 rupees'],
     ['Pay Riya 100000 rupees', '100000', 0, 100000],
-    ['Pay Riya 500 rupees', '500', 0, 400],
+    ['Please pay Riya 500 rupees', '500', 0, 400],
+    ['Pay Aman 300rupees?', '300', 1, 300],
+    ['Do not pay Aman 300rupees', '300', 1, 300],
+    ['Pay Aman 300.50 rupees', '300', 1, 300],
+    ['Pay Aman three hundred or four hundred rupees', 'three hundred', 1, 300],
+    ['Pay Aman and Neha 300 rupees', '300', 1, 300],
   ]) {
     value = { intent: 'pay', payee, amount, amountSource }
     assert.deepEqual(await readOrder(text, key), unsupported, text)

@@ -86,6 +86,7 @@ export function initVoicePay({$, money, stopVoice, state, record}) {
 
     $('liteHelp').hidden = false
     $('liteDetails').hidden = $('retryLite').hidden = $('liteProjection').hidden = true
+    prompt.textContent = copy.ready
     $('liteExample').textContent = '“' + copy.example + '”'
     $('liteBalance').textContent = money(before)
     $('stopLite').textContent = copy.stop
@@ -95,11 +96,11 @@ export function initVoicePay({$, money, stopVoice, state, record}) {
       audio = new AudioContext()
       signal.addEventListener('abort', () => audio.close(), {once:true})
       await audio.resume()
-      await say(message('ready'))
       // Allow a balance question or a correction, then stop after one payment attempt.
       for (let turn = 0; turn < 3; turn++) {
         const text = await hear()
         if (liteReply(text, lang) === 'cancelled') return await finish(message('cancelled'))
+        prompt.textContent = '“' + text + '”'
         const order = await post('/order', {text}, signal)
         active()
         if (order.intent === 'cancel') return await finish(message('cancelled'))
@@ -112,7 +113,7 @@ export function initVoicePay({$, money, stopVoice, state, record}) {
         }
         const data = liteOrder(order, checkout)
         if (data.stage === 'invalid' && turn < 2) {
-          await say(message('invalid'))
+          prompt.textContent += ' ' + copy.invalid
           continue
         }
         if (!data.lite) return await finish(message(data.stage))

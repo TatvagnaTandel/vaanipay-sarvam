@@ -17,6 +17,18 @@ const speakers = {
 
 export const defaultModel = 'bulbul:v4-flash'
 
+export function speechBody(text, model, lang, overBudget) {
+  // Keep the hard K in the spoken command without changing the displayed prompt.
+  if (lang === 'en') text = text.replace('“Cancel”', '“Can-sel”')
+  return JSON.stringify({
+    text: overBudget && model !== defaultModel ? '<angry>' + text : text,
+    model,
+    language_code: lang + '-IN',
+    speaker: overBudget ? 'aditya_hi_conversational' : speakers[lang] ?? speakers.hi,
+    output_audio_codec: 'wav',
+  })
+}
+
 export async function synthesize(text, apiKey, model = defaultModel, lang = 'hi', {signal: abortSignal, overBudget = false} = {}) {
   const timeout = AbortSignal.timeout(90_000)
   const signal = abortSignal ? AbortSignal.any([timeout, abortSignal]) : timeout
@@ -29,13 +41,7 @@ export async function synthesize(text, apiKey, model = defaultModel, lang = 'hi'
         'Content-Type': 'application/json',
         'api-subscription-key': apiKey,
       },
-      body: JSON.stringify({
-        text: overBudget && model !== defaultModel ? '<angry>' + text : text,
-        model,
-        language_code: lang + '-IN',
-        speaker: overBudget ? 'aditya_hi_conversational' : speakers[lang] ?? speakers.hi,
-        output_audio_codec: 'wav',
-      }),
+      body: speechBody(text, model, lang, overBudget),
       signal,
     })
   } catch {

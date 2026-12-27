@@ -94,6 +94,19 @@ test('rejects quiet background after eight seconds and ignores brief noise', asy
   mic.checkCleanup()
 })
 
+test('hears a soft command above a quiet baseline and finishes after 700 ms of silence', async t => {
+  const mic = microphone(t)
+  const recording = mic.start()
+  await mic.ready
+  mic.sample(0.001, 500)
+  mic.sample(0.012, 1_400)
+  mic.sample(0.001, 650)
+  assert.equal(mic.track.stop.mock.callCount(), 0)
+  mic.sample(0.001, 50)
+  await recording
+  mic.checkCleanup()
+})
+
 test('rejects a continuous recording at 15 seconds', async t => {
   const mic = microphone(t, { format: 'audio/ogg' })
   const recording = mic.start()
