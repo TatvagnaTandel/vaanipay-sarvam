@@ -11,7 +11,7 @@ When the price and recipient match, VaaniPay tells you how much you can spend th
 <p align="center">
   <img src="docs/checkout.png" width="31%" alt="The demo wallet has ₹3,500 available this week. Buying ₹3,000 shoes would leave ₹500.">
   <img src="docs/hindi.png" width="31%" alt="A Hindi warning blocks a ₹3,300 request for the ₹3,000 shoes.">
-  <img src="docs/history.png" width="31%" alt="History separates ₹650 spent on groceries from ₹300 in extra charges declined.">
+  <img src="docs/history.png" width="31%" alt="History shows ₹650 paid, ₹300 in declined extras and a Cowork tip to compare the request with the agreed price.">
 </p>
 
 Built for the **Save More Money** track of the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon#tracks). This project revisits the checkout idea from an earlier VaaniPay simulator.
@@ -28,7 +28,7 @@ node server.mjs
 
 Open [127.0.0.1:4397](http://127.0.0.1:4397). You can try the [price and recipient checks](#try-the-recipient-check), weekly budget, written prompts, manual checkout and history without an API key.
 
-For speech and the assistant, add a [Sarvam key](https://indus.sarvam.ai/key-management) to a private `.env` beside `server.mjs`.
+For speech and the assistant, copy [`.env.example`](.env.example) to a private `.env` beside `server.mjs` and add your [Sarvam key](https://indus.sarvam.ai/key-management). The [two private agents](#private-demo-agents) have additional settings.
 
 ```dotenv
 SARVAM_API_KEY=your_key_here
@@ -98,28 +98,52 @@ To hear the wallet warn you, leave **Check UPI request** off, enter ₹4,000 and
 
 ## Sarvam features
 
-Checkout, recipient prompts, budget checks and spoken receipts support 11 languages.
+Checkout, recipient prompts, budget checks and spoken receipts support 11 languages. Each of the hackathon's 11 product entries has a role in the prototype.
 
 English · हिन्दी · ગુજરાતી · मराठी · বাংলা · தமிழ் · తెలుగు · ಕನ್ನಡ · മലയാളം · ਪੰਜਾਬੀ · ଓଡ଼ିଆ
 
 | Where | What happens |
 | --- | --- |
 | **Listen**, **Review purchase** and receipts | [Bulbul](voice.mjs) reads validated amounts, demo contact details and the payment outcome. The recorded demo uses Sarvam's latest TTS model. The public code defaults to Bulbul Flash. |
-| **Pay by voice** | [Saaras](hearing.mjs) transcribes each turn. [Sarvam 105B](spoken-order.mjs) interprets the order. The app checks the confirmation phrase locally. |
-| **Ask Vaani → Speak** | Saaras transcribes a clip of up to 25 seconds. Edit the text before tapping **Check**. |
-| **Ask Vaani → Check** | [Sarvam 105B](advice.mjs) identifies a purchase or a question about the current checkout, available funds or all-time spending. **Compare answers** also requests Gemma 4 through Token Factory. Check amounts carefully, especially numbers spoken in words. |
-| **Review purchase** in the assistant | [Prism](advice.mjs) suggests a category. Choose one yourself if the result is uncertain or conflicts with the interpreted purchase. |
+| **Pay by voice** and **Ask Vaani → Speak** | [Saaras](hearing.mjs) transcribes the payment turns or a question of up to 25 seconds. You can edit a question before tapping **Check**. |
+| **Ask Vaani → Check** | [Sarvam 105B](advice.mjs) identifies purchases and spending questions. It also interprets [spoken payment orders](spoken-order.mjs). The app checks the amounts and confirmation phrase locally. |
+| **Ask Vaani → Compare answers** | [Token Factory](advice.mjs) runs Gemma 4 alongside 105B. Try the shoes example and compare the two readings of ₹3,000 and ₹3,300. |
+| **Review purchase** in the assistant | [Sarvam Prism](advice.mjs) suggests a category from the submitted text or receipt merchant. Choose one yourself if the result is uncertain or conflicts with the interpreted purchase. |
 | **Expense note** | [Dictate](hearing.mjs) turns speech into editable text. The note follows the draft into checkout and is stored locally with the resulting history entry. |
-| **Scan receipt → Try sample receipt** | [Document AI](receipt.mjs) reads the [sample image](docs/sample-receipt.png). Check Cedar Lane Market, 26 December 2026 and ₹650. Use a demo PNG or JPEG up to 2 MiB. Receipt details are separate from the selected payment recipient. |
-| **Translate** | [Mayura](translate.mjs) translates a generated budget explanation between English and Hindi. The original stays visible if verification fails. When a tighter weekly limit applies, the app uses local translations. |
+| **Scan receipt → Try sample receipt** | [Document AI](receipt.mjs) extracts Cedar Lane Market, 26 December 2026 and ₹650 from the [sample receipt](docs/sample-receipt.png). Extraction uses `en-IN`. Use a demo PNG or JPEG up to 2 MiB. A receipt never selects a recipient. |
+| **Translate** | [Sarvam Translate and Mayura](translate.mjs) translate a generated explanation. Hindi checkout uses Mayura for English output. Other languages use an English source and Sarvam Translate for Hindi output. The app verifies amounts and payment status, keeps the original visible and uses local wording for a tighter weekly cap. |
+| **Ask Vaani → Talk to an agent** | [Voice Agents](call.mjs) explains the current checkout in a live browser conversation. Ask what you would have left or why a payment is blocked. This agent has no payment controls. |
 | **History → Dub in Hindi** | [Content Studio](dub.mjs) dubs an English recap of the last seven days' paid total. The app checks the Hindi subtitles for the amount and demo label before playback. Dubbing takes extra credits and may take a few minutes. |
-| **History → Copy for Cowork** | Copies a prompt with category totals, spending and declined extras. Paste it into Cowork manually. This action makes no external request. |
+| **History → Ask Cowork** | [Cowork](cowork.mjs) reviews seven-day totals and selects a tip in your language. VaaniPay verifies every returned figure and checks the tip against the supplied options. **Copy for Cowork** also works offline and lets you review the prompt before pasting it yourself. |
 
-**Optional Voice Agents** requires a committed [Sarvam agent](https://docs.sarvam.ai/voice-agents/deploy/sdks/web) with a `checkout` input. Configure `SARVAM_VOICE_ORG_ID`, `SARVAM_VOICE_WORKSPACE_ID`, `SARVAM_VOICE_APP_ID` and `SARVAM_VOICE_API_KEY` in `.env`, then reload. **Ask Vaani → Talk to an agent** starts a browser call with the current simulated amounts, blocked status and language. The agent has no payment controls. This path has been tested with mocks only.
+## Private demo agents
+
+These two controls appear independently after you configure their settings and reload the page. Both were tested with live Sarvam services in English and Gujarati using synthetic examples. Neither agent can change the ledger.
+
+### Talk to an agent
+
+1. Create a private [Voice Agent](https://docs.sarvam.ai/voice-agents/deploy/sdks/web) with a string input named `checkout`. Include it in the model context and reference the variable in the instructions. Allow the checkout languages you want to test. Leave external tools and telephone routing off.
+2. Tell the agent to explain the supplied demo snapshot in the selected language. Treat `price` as the agreed price, `cost` as the requested amount and `blocked` as final. Explain the weekly balance and any mismatch. Never request a PIN, authorize a payment or say a transfer occurred.
+3. Commit a private agent version in Sarvam. Add `SARVAM_VOICE_ORG_ID`, `SARVAM_VOICE_WORKSPACE_ID`, `SARVAM_VOICE_APP_ID` and a dedicated [Voice Agents API key](https://docs.sarvam.ai/voice-agents/settings/api-key) as `SARVAM_VOICE_API_KEY` in `.env`.
+
+Try a ₹250 purchase with ₹500 left this week. Ask “How much would I have left?” The screen shows ₹250 after payment. **Stop** ends the conversation. Use **Pay by voice** separately to make a simulated payment.
+
+### Ask Cowork
+
+1. Create a private [Cowork](https://indus.sarvam.ai/indus) agent with all tools and connectors off. Give it these instructions.
+
+   > Use only the latest demo recap. Return plain JSON with exactly total, declined, categories and tip. Copy every number and category key unchanged. If declined is positive, copy the last supplied tip. Otherwise copy the most useful tip from the supplied choices. Use no tools.
+
+2. Start a dedicated chat in its Playground. Use the [Sarvam CLI](https://docs.sarvam.ai/managed-agents/cli/commands#agents-made-in-the-cowork-app) signed in as the owner to find it with `sarvam agents list` and `sarvam agents sessions list <agent>`. Put the **session ID** in `SARVAM_COWORK_SESSION_ID` alongside `SARVAM_API_KEY`. VaaniPay continues this private chat.
+3. Decline a ₹3,300 request for ₹3,000 shoes and pay ₹650 for groceries. Open **History → Ask Cowork**. Check that spending stays at ₹650, declined extras stay at ₹300 and the suggestion appears beneath the totals.
 
 ## Data and credits
 
-Use synthetic data only. The language setting, weekly limit and ledger stay in browser storage. Sarvam processes the text, audio, receipt images and generated summaries you submit to its services. The recipient field is checked locally. Speech uses demo contact details and excludes unrecognized IDs. Keys stay on the server. Never include real credentials, account information or private receipts in a prompt or upload.
+Use synthetic data only. The language setting, weekly limit and ledger stay in browser storage. Keys stay on the server. Never enter real credentials, account information or private receipts.
+
+- Sarvam processes recordings, speech prompts, receipt images and generated summaries when you use those tools. **Check** sends the submitted question or note to 105B and Prism, and to Gemma 4 if you select comparison. Scanned merchant names also go to Prism.
+- The app checks the recipient field locally. Speech uses fictional contacts and excludes unrecognized IDs. The [server](samvaad.mjs) signs a single-use WebSocket URL for Voice Agents. The browser sends the selected language, simulated checkout figures, recipient check result, blocked status and microphone audio. Closing the dialog or hiding the tab stops the microphone.
+- **Ask Cowork** sends the language, aggregate amounts and preset tips. It excludes individual transactions, notes and recipient IDs. The dedicated [Cowork session](https://docs.sarvam.ai/managed-agents/features/sessions-and-history) retains previous turns and accepts one at a time. Use it for one demo user only. **Reset demo** clears local entries only.
 
 API calls can use credits. The server keeps the most recent speech clip in memory. The page reuses a pending or finished Hindi dub while the seven-day total stays the same. Reloading and requesting another dub can start another paid job.
 
@@ -129,4 +153,4 @@ API calls can use credits. The server keeps the most recent speech clip in memor
 node --test
 ```
 
-The tests use mocked provider responses and need no key. They cover the Monday reset, rent protection, exact budget exhaustion, recipient checks, voice commands, microphone cleanup, localized prompts, history, server routes and Sarvam clients.
+The tests use mocked provider responses and need no key. They cover the Monday reset, rent protection, recipient checks, voice commands, browser audio cleanup, localized prompts, history, translation checks, aggregate-only Cowork requests, cancellation and server routes.

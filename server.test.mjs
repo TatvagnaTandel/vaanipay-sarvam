@@ -49,6 +49,7 @@ test('local VaaniPay routes gate confirmation and keep vendor calls server-side'
     SARVAM_VOICE_WORKSPACE_ID: '',
     SARVAM_VOICE_APP_ID: '',
     SARVAM_VOICE_API_KEY: '',
+    SARVAM_COWORK_SESSION_ID: '',
   }
   for (const [key, value] of Object.entries(env)) {
     const original = process.env[key]
@@ -100,7 +101,7 @@ test('local VaaniPay routes gate confirmation and keep vendor calls server-side'
   const sample = await send(port, '/docs/sample-receipt.png')
   assert.equal(sample.headers['content-type'], 'image/png')
   assert.equal(sample.bytes.toString('hex', 0, 8), '89504e470d0a1a0a')
-  for (const path of ['/.env', '/server.mjs', '/receipt.mjs']) {
+  for (const path of ['/.env', '/server.mjs', '/receipt.mjs', '/samvaad.mjs', '/cowork.mjs']) {
     assert.equal((await send(port, path)).status, 404)
   }
   const oversize = Buffer.alloc(receiptMaxBytes + 1)
@@ -109,6 +110,10 @@ test('local VaaniPay routes gate confirmation and keep vendor calls server-side'
     body: oversize, headers: {'Content-Type': 'image/png'},
   })).status, 413)
   assert.equal((await send(port, '/call', {body: '{}'})).status, 503)
+  const recapBody = JSON.stringify({lang:'gu', total:250, declined:300, categories:[0,0,0,0,0,0,250]})
+  const capabilities = async () => JSON.parse((await send(port, '/capabilities')).bytes)
+  assert.deepEqual(await capabilities(), {call:false, cowork:false})
+  assert.equal((await send(port, '/cowork', {body:recapBody})).status, 503)
   assert.equal(vendor.mock.callCount(), prior + 1)
 
   const lite = {...purchase, ...contact, lite:true, category:null, price:250, cost:250, stage:'check'}
@@ -153,4 +158,24 @@ test('local VaaniPay routes gate confirmation and keep vendor calls server-side'
   assert.equal((await voice({...over, price:501, cost:501})).status, 200)
   assert.match(spoken(), /^<angry>.*एक रुपया कम पड़ेगा/)
   assert.equal((await send(port, '/wallet.webp')).status, 200)
+
+  Object.assign(process.env, {SARVAM_COWORK_SESSION_ID:'session-1', SARVAM_VOICE_ORG_ID:'org-1',
+    SARVAM_VOICE_WORKSPACE_ID:'workspace-1', SARVAM_VOICE_APP_ID:'voice-1'})
+  assert.deepEqual(await capabilities(), {call:false, cowork:true})
+  process.env.SARVAM_VOICE_API_KEY = 'voice-key'
+  assert.deepEqual(await capabilities(), {call:true, cowork:true})
+  const beforeAgents = vendor.mock.callCount()
+  for (const path of ['/cowork','/call']) {
+    assert.equal((await send(port, path, {body:recapBody, headers:{Origin:'https://untrusted.invalid'}})).status, 403)
+  }
+  assert.equal((await send(port, '/cowork', {body:'{}'})).status, 400)
+  assert.equal(vendor.mock.callCount(), beforeAgents)
+  vendor.mock.mockImplementationOnce(async () => Response.json({url:'wss://apps.sarvam.ai/demo?signature=test'}))
+  const call = await send(port, '/call', {body:'{}'})
+  assert.equal(call.status, 200)
+  assert.match(JSON.parse(call.bytes).url, /^wss:\/\/apps\.sarvam\.ai\/demo\?signature=test&user_identifier=/)
+  vendor.mock.mockImplementationOnce(async () => Response.json({error:'private details'}, {status:403}))
+  const denied = await send(port, '/cowork', {body:recapBody})
+  assert.equal(denied.status, 403)
+  assert.doesNotMatch(denied.bytes.toString(), /private details/)
 })

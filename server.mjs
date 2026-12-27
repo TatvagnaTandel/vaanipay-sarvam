@@ -9,7 +9,8 @@ import {interpret, suggestCategory} from './advice.mjs'
 import {transcribe, maxAudioBytes} from './hearing.mjs'
 import {readReceipt, receiptMaxBytes} from './receipt.mjs'
 import {translateBudget} from './translate.mjs'
-import {callSession} from './samvaad.mjs'
+import {callSession, supportsCall} from './samvaad.mjs'
+import {coworkRecap, supportsCowork} from './cowork.mjs'
 import {dubRecap} from './dub.mjs'
 
 const host = '127.0.0.1'
@@ -22,7 +23,7 @@ const assets = new Map([
   ...items.map(item => ['/categories/' + item + '.png', 'image/png']),
   ...['app','budget','language','payee-copy','tools-copy','assistant','call','voice-pay','lite-copy','listen-turn'].map(name => ['/' + name + '.mjs', 'text/javascript'])
 ])
-const routes = new Set(['/voice','/ask','/translate','/receipt','/hear','/call','/dub','/order'])
+const routes = new Set(['/voice','/ask','/translate','/receipt','/hear','/call','/dub','/cowork','/order'])
 let lastClip
 
 async function config() {
@@ -62,7 +63,7 @@ export async function handleRequest(req, res) {
     }
     if (req.method === 'GET' && req.url === '/capabilities') {
       const env = await config()
-      return json({call: ['ORG_ID','WORKSPACE_ID','APP_ID','API_KEY'].every(name => !!env['SARVAM_VOICE_' + name])})
+      return json({call:supportsCall(env), cowork:supportsCowork(env)})
     }
     if (req.method !== 'POST' || !routes.has(req.url)) return fail(404, 'Not found')
     if (req.headers.origin !== origin) return fail(403, 'Invalid origin')
@@ -104,9 +105,10 @@ export async function handleRequest(req, res) {
       return json({reading, category, second})
     }
     if (req.url === '/call') return json(await callSession(env))
-    if (req.url === '/dub') {
+    if (req.url === '/dub' || req.url === '/cowork') {
       const controller = new AbortController()
       res.once('close', () => controller.abort())
+      if (req.url === '/cowork') return json(await coworkRecap(data, env, controller.signal))
       const audio = await dubRecap(data.total, key, controller.signal)
       return res.writeHead(200, {'Content-Type':'audio/wav'}).end(audio)
     }

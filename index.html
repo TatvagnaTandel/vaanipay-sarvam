@@ -71,6 +71,11 @@
           <div id="totals"></div>
           <div class="line"><span data-tool="paidTotal"></span><strong id="weekPaid"></strong></div>
           <div class="line"><span data-tool="overcharges"></span><strong id="declinedExtra"></strong></div>
+          <div id="coworkPanel" hidden>
+            <button id="cowork" data-tool="cowork" aria-describedby="coworkHint"></button>
+            <small id="coworkHint" data-tool="coworkHint"></small>
+            <p id="coworkStatus" role="status"></p>
+          </div>
           <div class="actions"><button id="copy" data-tool="exportNote"></button><button id="dub" data-tool="dub" class="primary"></button></div>
           <small data-tool="dubHint"></small>
           <p id="weekStatus" role="status"></p>
@@ -217,7 +222,17 @@
         <button id="sendQuestion" class="primary" data-tool="check"></button>
       </div>
       <small id="recordHint"></small>
-      <button id="call" hidden></button>
+      <div id="callPanel" hidden>
+        <div id="callSummary">
+          <strong data-tool="explain"></strong>
+          <div class="line"><span data-text="price"></span><strong id="callPrice"></strong></div>
+          <div class="line"><span data-text="request"></span><strong id="callCost"></strong></div>
+          <div class="line"><span data-lite="weekLeft"></span><strong id="callAvailable"></strong></div>
+          <div class="line"><span id="callOutcome"></span><strong id="callLeft"></strong></div>
+        </div>
+        <button id="call" aria-describedby="callHint"></button>
+        <small id="callHint" data-tool="callHint"></small>
+      </div>
     </div>
     <div id="scanForm" hidden>
       <img src="/docs/sample-receipt.png" width="210" height="210" alt="Cedar Lane Market · 2026-12-26 · ₹650">

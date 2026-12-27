@@ -17,10 +17,14 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
   const dialog = $('assistant')
   const prompt = $('prompt')
   let t, copy, mode, pending, microphone, answer, recorder, timer, callEnabled = false
-  let week, dub, dubUrl
+  let week, dub, dubUrl, cowork
 
   $('tools').hidden = false
-  fetch('/capabilities').then(r => r.json()).then(result => { callEnabled = result.call }).catch(() => {})
+  fetch('/capabilities').then(r => r.json()).then(result => {
+    callEnabled = result.call
+    $('callPanel').hidden = mode !== 'ask' || !callEnabled
+    $('coworkPanel').hidden = !result.cowork
+  }).catch(() => {})
 
   function status(message = '') {
     $('toolStatus').textContent = message
@@ -38,6 +42,7 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
   }
 
   function busy(working, except) {
+    $('askForm').classList.toggle('talking', working && except === 'call')
     for (const el of dialog.querySelectorAll('button, input, textarea, select')) {
       if (el.id !== 'closeAssistant' && el.id !== except) el.disabled = working
     }
@@ -77,7 +82,8 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
     try {
       await action(controller.signal)
     } catch (error) {
-      if (!controller.signal.aborted) status(t === languages.en ? error.message : copy.unavailable)
+      const fallback = except === 'call' ? copy.callError : copy.unavailable
+      if (!controller.signal.aborted) status(t === languages.en ? error.message : fallback)
     } finally {
       if (pending === controller) {
         pending = microphone = null
@@ -118,7 +124,7 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
     prompt.value = ''
     $('recordHint').textContent = (id === 'note' ? 'Dictate' : 'Saaras') + ' · ' + copy.minutes
     $('recordLabel').textContent = copy.record
-    $('call').hidden = id !== 'ask' || !callEnabled
+    $('callPanel').hidden = id !== 'ask' || !callEnabled
     $('call').textContent = copy.call
     busy(false)
     dialog.showModal()
@@ -185,15 +191,20 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
     const {data, corrupt} = state()
     if (corrupt || !data.price || !data.cost) return status(corrupt ? t.storageError : t.invalid)
     clearAnswer()
-    const {price, cost, balance, lang} = data
-    const {before, left, blocked} = preview(data)
-    const context = JSON.stringify({simulation:true, price, cost, balance, rent, availableThisWeek:before, left, blocked, lang})
+    const {price, cost, lang} = data
+    const {before, left, blocked, difference, recipient} = preview(data)
+    const context = JSON.stringify({simulation:true, price, cost, availableThisWeek:before, left, difference, recipient, blocked, lang})
+    $('callPrice').textContent = money(price)
+    $('callCost').textContent = money(cost)
+    $('callAvailable').textContent = money(before)
+    $('callOutcome').textContent = blocked ? t.blocked : liteCopy[lang].after
+    $('callOutcome').classList.toggle('declined', blocked)
+    $('callLeft').textContent = blocked ? '' : money(left)
     $('call').textContent = copy.stop
     run(async signal => {
-      const session = await post('/call', {}, signal)
-      await startCall(session, context, phase => {
+      await startCall(post('/call', {}, signal), context, phase => {
         if (!signal.aborted) status(phase === 'connected' ? copy.listening : phase === 'ended' ? '' : copy.working)
-      }, signal)
+      }, signal, lang)
     }, 'call')
   }
 
@@ -356,6 +367,29 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
   }
 
   const categoryLabel = i => t.categories[i] ?? liteCopy[state().data.lang].transfer
+  $('cowork').onclick = async () => {
+    if (cowork) return cowork.abort()
+    const controller = new AbortController()
+    cowork = controller
+    const result = $('coworkStatus')
+    $('cowork').textContent = copy.stop
+    result.textContent = copy.working
+    try {
+      const {tip} = await post('/cowork', {...week, lang:state().data.lang}, controller.signal)
+      if (controller.signal.aborted) return
+      const title = document.createElement('strong')
+      title.textContent = copy.coworkResult
+      result.replaceChildren(title, tip)
+    } catch (error) {
+      if (cowork === controller) result.textContent = controller.signal.aborted ? ''
+        : t === languages.en ? error.message : copy.coworkError
+    } finally {
+      if (cowork === controller) {
+        cowork = null
+        $('cowork').textContent = copy.cowork
+      }
+    }
+  }
   $('copy').onclick = async () => {
     const totals = week.categories.map((n,i) => categoryLabel(i) + ' ' + money(n))
     const note = ['Write a brief summary of this simulated wallet in ' + t.name + '. Use only these figures. Keep declined extras separate from spending.',
@@ -398,6 +432,9 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
     const {data, entries} = state()
     t = languages[data.lang]
     copy = toolsCopy[data.lang]
+    cowork?.abort()
+    cowork = null
+    $('coworkStatus').textContent = ''
     $('weekly').hidden = !show
     $('dubAudio').pause()
     $('handoff').hidden = true

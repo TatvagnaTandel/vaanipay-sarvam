@@ -311,7 +311,7 @@ function renderHistory() {
     when.textContent = fmt.format(entry.at)
     info.append(t.categories[entry.category] ?? liteCopy[lang].transfer, when)
     if (entry.lite) when.append(' · ', liteCopy[lang].title)
-    for (const detail of [contacts[entry.payee]?.name, [entry.note,entry.receiptDate].filter(Boolean).join(' · ')]) {
+    for (const detail of [contacts[entry.payee]?.name, entry.note, entry.receiptDate]) {
       if (!detail) continue
       const line = document.createElement('small')
       line.textContent = detail

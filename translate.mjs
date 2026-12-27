@@ -8,15 +8,15 @@ const checks = {
     left: /^(?:after (?:paying )?(?:the )?rent,? (?:you will|you'll) have # (?:left|remaining)|(?:you will|you'll) (?:have # (?:left|remaining)|be left with #) after (?:paying )?(?:the )?rent)$/,
     short: /^(?:after (?:paying )?(?:the )?rent,? (?:you will|you'll) (?:be short by|have a shortage of|have a deficit of) #|(?:you will|you'll) (?:be short (?:by|on) #|have # short) after (?:paying )?(?:the )?rent)$/,
     blocked: /^(?:the )?payment (?:is|has been) (?:blocked|stopped)$/,
-    mismatch: /^(?:(?:the )?payment (?:is|has been) (?:blocked|stopped) because (?:the )?amounts (?:do not match|are different)|both amounts are different,? (?:therefore,?|so) (?:the )?payment (?:is|has been) (?:blocked|stopped))$/,
+    mismatch: /^(?:(?:the )?payment (?:is|has been) (?:blocked|stopped) because (?:the )?amounts (?:do not match|are different)|(?:both amounts are different,? (?:therefore,?|so)|since the two amounts are different,) (?:the )?payment (?:is|has been) (?:blocked|stopped))$/,
   },
   hi: {
     price: /^(?:(?:इसकी )?(?:तय |सहमत |स्वीकृत )?(?:कीमत|मूल्य) # है|# (?:तय |सहमत |स्वीकृत )?(?:कीमत|मूल्य) है)$/u,
-    request: /^(?:भुगतान (?:का )?अनुरोध # का है|# का भुगतान (?:का )?अनुरोध है)$/u,
-    left: /^(?:किराया देने|किराय[ेए](?: का भुगतान करने)?) के बाद,? आपके पास # (?:बचेंगे|बचेगा|बचे रहेंगे|बचा रहेगा|शेष रहेंगे|शेष रहेगा)$/u,
-    short: /^(?:किराया देने|किराय[ेए](?: का भुगतान करने)?) के बाद,? (?:आपके पास |आपको )?# (?:की कमी (?:होगी|रहेगी|रह जाएगी)|कम पड़ेंगे|कम रह जाएँगे|कम रह जाएंगे)$/u,
-    blocked: /^भुगतान (?:अवरुद्ध हो गया|रोक दिया गया|अवरुद्ध कर दिया गया) है$/u,
-    mismatch: /^(?:भुगतान (?:अवरुद्ध हो गया|रोक दिया गया|अवरुद्ध कर दिया गया) है क्योंकि (?:दोनों )?(?:राशियाँ|राशियां|रकम) मेल नहीं खाती हैं|दोनों रकम अलग हैं,? इसलिए भुगतान रोक दिया गया है)$/u,
+    request: /^(?:भुगतान (?:का )?अनुरोध # (?:का|के लिए) है|# का भुगतान (?:का )?अनुरोध है)$/u,
+    left: /^(?:किराया देने|किरा(?:ये|ए)(?: का भुगतान करने)?) के बाद,? आपके पास # (?:बचेंगे|बचेगा|बचे रहेंगे|बचा रहेगा|शेष रहेंगे|शेष रहेगा)$/u,
+    short: /^(?:किराया देने|किरा(?:ये|ए)(?: का भुगतान करने)?) के बाद,? (?:आपके पास |आपको )?# (?:की कमी (?:होगी|रहेगी|रह जाएगी)|कम होंगे|कम पड़ेंगे|कम रह जाएँगे|कम रह जाएंगे)$/u,
+    blocked: /^भुगतान (?:अवरुद्ध|अवरुद्ध हो गया|रोक दिया गया|अवरुद्ध कर दिया गया) है$/u,
+    mismatch: /^(?:भुगतान अवरुद्ध है क्योंकि राशि मेल नहीं खाती है|भुगतान (?:अवरुद्ध हो गया|रोक दिया गया|अवरुद्ध कर दिया गया) है क्योंकि (?:दोनों )?(?:राशियाँ|राशियां|रकम) मेल नहीं खाती हैं|दोनों रकम अलग हैं,? इसलिए भुगतान रोक दिया गया है)$/u,
   },
 }
 
@@ -62,15 +62,15 @@ export async function translateBudget(data, apiKey) {
   let input
   if (difference) {
     input = fromHindi ? `तय कीमत ₹${price} है। भुगतान का अनुरोध ₹${cost} का है। दोनों रकम अलग हैं, इसलिए भुगतान रोक दिया गया है।`
-      : `The agreed price is INR ${price}. The payment request is for INR ${cost}. Payment is blocked because the amounts do not match.`
+      : `The agreed price is ₹${price}. The payment request is for ₹${cost}. Payment is blocked because the amounts do not match.`
     facts.push(['request', cost], ['mismatch'])
   } else if (left < 0) {
     input = fromHindi ? `कीमत ₹${price} है। किराया देने के बाद आपके पास ₹${leftAmount} की कमी होगी। भुगतान रोक दिया गया है।`
-      : `The price is INR ${price}. After rent, you will be short by INR ${leftAmount}. Payment is blocked.`
+      : `The price is ₹${price}. After rent, you will be short by ₹${leftAmount}. Payment is blocked.`
     facts.push(['short', leftAmount], ['blocked'])
   } else {
     input = fromHindi ? `कीमत ₹${price} है। किराया देने के बाद आपके पास ₹${left} बचेंगे।`
-      : `The price is INR ${price}. After rent, you will have INR ${left} left.`
+      : `The price is ₹${price}. After rent, you will have ₹${left} left.`
     facts.push(['left', left])
   }
 
@@ -82,7 +82,7 @@ export async function translateBudget(data, apiKey) {
       headers: { 'api-subscription-key': apiKey, 'content-type': 'application/json' },
       body: JSON.stringify({
         input, source_language_code: fromHindi ? 'hi-IN' : 'en-IN', target_language_code: `${lang}-IN`,
-        model: 'mayura:v1', numerals_format: 'international',
+        model: fromHindi ? 'mayura:v1' : 'sarvam-translate:v1', numerals_format: 'international',
       }),
     })
   } catch {
