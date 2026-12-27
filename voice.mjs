@@ -17,8 +17,9 @@ const speakers = {
 
 export const defaultModel = 'bulbul:v4-flash'
 
-export async function synthesize(text, apiKey, model = defaultModel, lang = 'hi') {
-  const signal = AbortSignal.timeout(90_000)
+export async function synthesize(text, apiKey, model = defaultModel, lang = 'hi', {signal: abortSignal, overBudget = false} = {}) {
+  const timeout = AbortSignal.timeout(90_000)
+  const signal = abortSignal ? AbortSignal.any([timeout, abortSignal]) : timeout
   let response
   try {
     response = await fetch('https://api.sarvam.ai/text-to-speech', {
@@ -29,10 +30,10 @@ export async function synthesize(text, apiKey, model = defaultModel, lang = 'hi'
         'api-subscription-key': apiKey,
       },
       body: JSON.stringify({
-        text,
+        text: overBudget && model !== defaultModel ? '<angry>' + text : text,
         model,
         language_code: lang + '-IN',
-        speaker: speakers[lang] ?? speakers.hi,
+        speaker: overBudget ? 'aditya_hi_conversational' : speakers[lang] ?? speakers.hi,
         output_audio_codec: 'wav',
       }),
       signal,

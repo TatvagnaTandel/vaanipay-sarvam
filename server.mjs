@@ -1,73 +1,143 @@
 import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
+import {fileURLToPath} from 'node:url'
 import {parseEnv} from 'node:util'
-import {preview, items} from './budget.mjs'
+import {preview, items, summaryText, liteSpeech, paymentReceipt} from './budget.mjs'
+import {readOrder} from './spoken-order.mjs'
 import {synthesize, defaultModel} from './voice.mjs'
+import {interpret, suggestCategory} from './advice.mjs'
+import {transcribe, maxAudioBytes} from './hearing.mjs'
+import {readReceipt, receiptMaxBytes} from './receipt.mjs'
+import {translateBudget} from './translate.mjs'
+import {callSession} from './samvaad.mjs'
+import {dubRecap} from './dub.mjs'
 
 const host = '127.0.0.1'
 const port = 4397
 const origin = `http://${host}:${port}`
 const assets = new Map([
   ['/', 'text/html'], ['/style.css', 'text/css'], ['/icon.svg', 'image/svg+xml'],
-  ['/language.mjs', 'text/javascript'], ...items.map(item => ['/categories/' + item + '.png', 'image/png']),
-  ['/app.mjs', 'text/javascript'], ['/budget.mjs', 'text/javascript']
+  ['/docs/sample-receipt.png', 'image/png'],
+  ['/wallet.webp', 'image/webp'],
+  ...items.map(item => ['/categories/' + item + '.png', 'image/png']),
+  ...['app','budget','language','payee-copy','tools-copy','assistant','call','voice-pay','lite-copy','listen-turn'].map(name => ['/' + name + '.mjs', 'text/javascript'])
 ])
+const routes = new Set(['/voice','/ask','/translate','/receipt','/hear','/call','/dub','/order'])
 let lastClip
 
-async function speak(speech, lang) {
+async function config() {
   const env = await readFile(new URL('.env', import.meta.url), 'utf8').catch(e => {
     if (e.code !== 'ENOENT') throw e
     return ''
   })
-  const local = parseEnv(env)
-  const key = process.env.SARVAM_API_KEY || local.SARVAM_API_KEY
+  return {...parseEnv(env), ...process.env}
+}
+
+async function speak(speech, lang, key, model, overBudget) {
   if (!key) throw Object.assign(new Error('Add SARVAM_API_KEY to the local .env file, then try again.'), {status: 503})
-  let model = process.env.SARVAM_TTS_MODEL || local.SARVAM_TTS_MODEL || defaultModel
-  if (lastClip?.speech === speech && lastClip.model === model) return lastClip
+  if (lastClip?.speech === speech && lastClip.lang === lang && lastClip.model === model && lastClip.overBudget === overBudget) return lastClip
   let result
   try {
-    result = await synthesize(speech, key, model, lang)
+    result = await synthesize(speech, key, model, lang, {overBudget})
   } catch (e) {
     if (e.status !== 422 || model === defaultModel) throw e
     model = defaultModel
-    result = await synthesize(speech, key, model, lang)
+    result = await synthesize(speech, key, model, lang, {overBudget})
   }
-  if (result.warnings.length) console.warn('Sarvam speech warnings:', result.warnings)
-  lastClip = {speech, audio:result.audio, model}
+  lastClip = {speech, lang, audio:result.audio, model, overBudget}
   return lastClip
 }
 
-createServer(async (req, res) => {
+export async function handleRequest(req, res) {
   const fail = (code, message) => res.writeHead(code, {'Content-Type':'text/plain; charset=utf-8'}).end(message)
+  const json = data => res.writeHead(200, {'Content-Type':'application/json'}).end(JSON.stringify(data))
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('X-Content-Type-Options', 'nosniff')
-  res.setHeader('Content-Security-Policy', "default-src 'self'; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+  res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' wss://*.sarvam.ai wss://sarvam.ai; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
   if (req.headers.host !== `${host}:${port}`) return fail(403, 'Use the local VaaniPay address.')
   try {
     if (req.method === 'GET' && assets.has(req.url)) {
       const bytes = await readFile(new URL(req.url === '/' ? 'index.html' : '.' + req.url, import.meta.url))
-      res.writeHead(200, {'Content-Type':assets.get(req.url)}).end(bytes)
-      return
+      return res.writeHead(200, {'Content-Type':assets.get(req.url)}).end(bytes)
     }
-    if (req.method !== 'POST' || req.url !== '/voice') return fail(404, 'Not found')
-    if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/json') return fail(403, 'Invalid request')
-    let body = ''
+    if (req.method === 'GET' && req.url === '/capabilities') {
+      const env = await config()
+      return json({call: ['ORG_ID','WORKSPACE_ID','APP_ID','API_KEY'].every(name => !!env['SARVAM_VOICE_' + name])})
+    }
+    if (req.method !== 'POST' || !routes.has(req.url)) return fail(404, 'Not found')
+    if (req.headers.origin !== origin) return fail(403, 'Invalid origin')
+    const mime = req.headers['content-type']
+    const limit = req.url === '/receipt' ? receiptMaxBytes : req.url === '/hear' ? maxAudioBytes : 4096
+    if (limit === 4096 && mime !== 'application/json') return fail(415, 'Expected JSON.')
+    if (Number(req.headers['content-length']) > limit) return fail(413, 'Upload too large.')
+    const chunks = []
+    let size = 0
     for await (const chunk of req) {
-      body += chunk
-      if (body.length > 180) return fail(400, 'Invalid amount')
+      size += chunk.length
+      if (size > limit) return fail(413, 'Upload too large.')
+      chunks.push(chunk)
     }
-    let speech, lang
+    const bytes = Buffer.concat(chunks)
+    const env = await config()
+    const key = env.SARVAM_API_KEY
+    if (req.url === '/hear') {
+      return json(await transcribe(bytes, mime, req.headers['x-language'], req.headers['x-mode'], key))
+    }
+    if (req.url === '/receipt') {
+      const draft = await readReceipt(bytes, mime, key)
+      return json({...draft, category:await suggestCategory(draft.merchant, key).catch(() => null)})
+    }
+    let data
     try {
-      const data = JSON.parse(body)
-      speech = preview(data).speech
-      lang = data.lang
+      data = JSON.parse(bytes)
+      if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error()
+    } catch {
+      return fail(400, 'Invalid JSON request.')
+    }
+    if (req.url === '/order') return json(await readOrder(data.text, key))
+    if (req.url === '/ask') {
+      const [reading, category, second] = await Promise.all([
+        interpret(data.text, key),
+        suggestCategory(data.text, key).catch(() => null),
+        data.compare === true ? interpret(data.text, key, true).catch(() => null) : undefined
+      ])
+      return json({reading, category, second})
+    }
+    if (req.url === '/call') return json(await callSession(env))
+    if (req.url === '/dub') {
+      const controller = new AbortController()
+      res.once('close', () => controller.abort())
+      const audio = await dubRecap(data.total, key, controller.signal)
+      return res.writeHead(200, {'Content-Type':'audio/wav'}).end(audio)
+    }
+    if (req.url === '/translate') return json(await translateBudget(data, key))
+    let speech, overBudget = false
+    try {
+      if (data.lite === true) {
+        speech = liteSpeech(data)
+        if (data.stage === 'blocked') overBudget = preview(data).left < 0
+      } else if (data.stage === 'paid' && !data.confirm) {
+        speech = paymentReceipt(data)
+      } else if (data.summary && !data.confirm) {
+        speech = summaryText(data)
+      } else {
+        const result = preview(data)
+        overBudget = result.left < 0
+        speech = data.confirm === true ? result.confirmation : result.speech
+        if (!speech) return fail(400, 'Check the recipient, price and budget first.')
+      }
     } catch {
       return fail(400, 'Invalid purchase')
     }
-    const {audio, model} = await speak(speech, lang)
+    const {audio, model} = await speak(speech, data.lang, key, env.SARVAM_TTS_MODEL || defaultModel, overBudget)
     res.writeHead(200, {'Content-Type':'audio/wav', 'X-Voice-Model':model === defaultModel ? defaultModel : 'Sarvam AI'}).end(audio)
   } catch (e) {
+    if (res.destroyed) return
     if (e.status) return fail(e.status, e.message)
     fail(500, 'VaaniPay could not complete the request. Check your local setup.')
   }
-}).listen(port, host, () => console.log(`VaaniPay is running at ${origin}`))
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  createServer(handleRequest).listen(port, host, () => console.log(`VaaniPay is running at ${origin}`))
+}

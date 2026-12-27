@@ -40,6 +40,38 @@ h1 { font-size:36px; line-height:1.22; overflow-wrap:anywhere }
 .reserved { grid-column:1/-1; gap:6px; border-top:1px solid #ffffff40; padding-top:11px }
 .reserved b { margin-left:auto }
 .reserved svg { width:16px }
+#editWeek { grid-column:1/-1; justify-content:flex-start; text-align:left; min-height:44px; margin:-4px 0 -7px; padding:0 10px; background:#ffffff18; border-radius:11px }
+#editWeek:hover { background:#ffffff28 }
+#editWeek:focus-visible { outline-color:white }
+#editWeek b { margin-left:auto; white-space:nowrap }
+#editWeek svg { width:15px; color:var(--lime) }
+#budget .amount { padding:10px 14px; background:var(--base); border-radius:14px }
+#budget .amount:focus-within { outline:2px solid var(--violet) }
+#limitRange { margin:8px 0 18px }
+#weekHint { margin-top:14px }
+#limitRange.invalid { color:var(--red) }
+#nextAvailable,#liteAfter { color:var(--green) }
+#handsFree { margin-top:14px }
+#voicePay { background:var(--ink); color:white; width:100%; min-height:52px; padding:10px 16px; gap:10px; text-align:left }
+#voicePay:hover { background:var(--deep) }
+#voicePay svg { width:22px; height:22px; color:var(--lime) }
+#voicePay small { margin:0 0 0 auto; color:var(--lime); max-width:42%; text-align:right }
+#liteHint { font-size:12px; text-align:center; margin-top:6px }
+#lite { width:min(94vw,410px); padding:22px }
+#liteState { display:flex; align-items:center; justify-content:center; gap:10px; color:var(--deep); font-weight:620 }
+#meter { height:32px; display:flex; align-items:center; gap:3px; flex:none }
+#meter i { height:12px; width:4px; border-radius:4px; background:currentColor }
+#meter i:nth-child(even) { height:22px; animation-delay:-.3s }
+#meter i:nth-child(3) { height:30px; animation-delay:-.55s }
+#liteState:is([data-mode=listening],[data-mode=speaking]) i { animation-name:pulse; animation-duration:.45s; animation-iteration-count:infinite; animation-direction:alternate }
+#liteState:is([data-mode=listening],[data-mode=received]),#liteBalance { color:var(--green) }
+#liteDetails,#liteHelp { border-radius:16px; background:var(--base); padding:16px; margin:16px 0 }
+#liteAmount { display:block; font-size:42px; letter-spacing:-.04em; line-height:1.25 }
+#liteId { display:block; color:var(--gray); font:14px/1.6 ui-monospace,monospace }
+#litePrompt { margin:16px 0; line-height:1.55 }
+#liteExample { color:var(--deep); font-weight:600; margin-bottom:8px }
+#lite .line { border-top:1px solid var(--line); padding-top:9px; font-size:15px }
+#lite .actions { margin-top:15px }
 h2 { font-size:18px; font-weight:650 }
 #choose { margin:24px 0 13px }
 #choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:11px }
@@ -66,6 +98,8 @@ h2 { font-size:18px; font-weight:650 }
 #compare:checked { background:var(--violet) }
 #compare:checked::before { transform:translateX(17px) }
 .total { font-size:18px; font-weight:600; padding:17px 0 }
+#outcome.angry { display:flex; align-items:center; gap:9px; color:var(--red) }
+#outcome.angry::before { content:""; width:48px; height:48px; flex:none; background:url(/wallet.webp) center/contain no-repeat }
 #left { font-size:29px; color:var(--green); letter-spacing:-.04em }
 #left.over,#invalid,#error,#warning,#storage,#clear,.declined { color:var(--red) }
 #warning:not(:empty) { font-size:15px; padding:10px; background:#fff0f2; border-radius:10px; margin-bottom:13px; font-weight:600 }
@@ -155,3 +189,101 @@ small { display:block; font-weight:500; font-size:13px; color:var(--gray); margi
   .actions button { font-size:13px }
   #choices button { font-size:12px }
 }
+
+/* Recipient check and readback */
+#editRecipient { width:100%; text-align:left; gap:12px; justify-content:flex-start; font-size:17px }
+.avatar { display:grid; place-items:center; color:var(--deep); background:#eeeaff; border-radius:50%; width:44px; height:44px; font-size:15px; flex:none }
+.identity { min-width:0; overflow-wrap:anywhere }
+.identity bdi,#sendId,#expectedId { display:block; font:500 14px/1.45 ui-monospace,monospace; color:var(--gray) }
+#expectedId { display:inline }
+.inspect { margin-left:auto; color:var(--deep); display:flex; align-items:center; max-width:45%; gap:2px; font-size:14px; text-align:right }
+#recipientStatus,#idStatus { color:var(--green); font-size:14px; font-weight:550 }
+#recipientStatus { padding:6px 0 15px }
+#recipientStatus:not(.risk)::before,#idStatus:not(.risk)::before { content:'✓'; margin-right:6px; font-weight:800 }
+.risk .avatar { background:#ffe8ee; color:var(--red) }
+#requestId { margin-top:5px; overflow-wrap:anywhere }
+#requestId bdi { font:600 14px ui-monospace,monospace }
+#recipientStatus.risk,#idStatus.risk,#reviewError,#receiptError { color:var(--red) }
+#recipientStatus.risk,#idStatus.risk { padding:10px; border-radius:12px; background:#fff0f2; margin:10px 0 }
+#draftNote { overflow-wrap:anywhere; font-weight:600; font-size:14px; margin-bottom:12px }
+#idStatus { margin-top:10px }
+#i4c { display:inline-block; font-size:14px; margin:10px 0 0; color:var(--deep); text-underline-offset:3px }
+#review { width:min(94vw,414px) }
+#sendAmount { display:block; font-size:46px; letter-spacing:-.045em; line-height:1.1 }
+#sendTo { font-size:20px; font-weight:600; margin:9px 0 3px }
+#review .line { border-top:1px solid var(--line); margin:14px 0 0; padding-top:10px; font-size:15px }
+#review .line + .line { margin:10px 0 14px; padding-bottom:10px; border-bottom:1px solid var(--line) }
+#sendLeft { color:var(--green) }
+#confirmText { line-height:1.5 }
+#replay,#receiptListen,#call,#upload { width:100%; margin:12px 0; color:var(--deep); background:#f0edff }
+:is(#replay,#receiptListen)::before { content:'◖))'; font:700 13px ui-monospace,monospace; letter-spacing:-1px; padding-right:2px }
+:is(#replay,#receiptListen)[aria-busy=true]::before { animation:pulse .75s infinite alternate }
+
+/* Assistant and weekly recap */
+#tools { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:16px }
+#tools button { background:white; border:1px solid var(--line); color:var(--deep); padding:10px 5px; line-height:1.25; font-size:14px }
+#tools button:hover,.quick button:hover { border-color:var(--violet) }
+#tools #ask { background:#eeeaff; border-color:#e2ddff }
+.sheet { width:min(94vw,480px); text-align:left; font-size:15px }
+dialog { max-height:90dvh; overscroll-behavior:contain; overflow-wrap:anywhere }
+body:has(dialog[open]) { overflow:hidden }
+.sheet label { display:block; margin-top:13px; font-weight:600 }
+.sheet select,.sheet input:not([type=checkbox]),textarea {
+  background:var(--base); padding:10px 12px; border:1px solid var(--line); width:100%;
+  border-radius:12px; text-align:left; min-height:44px; max-width:none; font-weight:500; display:block; margin-top:6px; font-size:16px
+}
+.sheet select { appearance:auto }
+textarea { color:inherit; font-family:inherit; line-height:1.5; resize:vertical }
+.sheet .line:first-child { margin:0 }
+.sheet .line h2 { margin:0 }
+#closeAssistant { margin-right:-7px; color:var(--gray); font:400 26px/1 system-ui; min-width:44px }
+.sheet .option { display:flex; align-items:center; gap:5px; font-size:13px; font-weight:500; margin:0; min-height:38px; flex-wrap:wrap }
+.option input { height:18px; width:18px; accent-color:var(--violet); margin:0 3px 0 0 }
+.quick { display:flex; gap:7px; margin:10px 0; flex-wrap:wrap }
+.quick button { min-height:36px; background:#f4f2ff; color:var(--deep); font-size:13px; font-weight:550; padding:6px 10px; border-radius:12px; border:1px solid transparent; text-align:left }
+#assistant .actions { margin:8px 0 }
+#scanForm img { display:block; width:min(78%,240px); height:auto; margin:14px auto; border:1px solid var(--line); border-radius:14px }
+#toolStatus:not(:empty),#weekStatus:not(:empty),#fileName:not(:empty) { margin-top:12px; font-size:14px; color:var(--deep); font-weight:550 }
+#readings { white-space:pre-line; color:var(--gray); font-size:14px; margin-top:10px; line-height:1.5 }
+#assistant .fields label { flex:1; min-width:0 }
+#math:not(:empty) { font-weight:700; margin:14px 0 4px; font-size:17px }
+#explanation { margin-top:8px }
+#translation { margin-top:10px; color:var(--deep) }
+#weekly { margin-top:18px }
+#weekly .line { font-size:15px; margin-top:13px }
+#totals { color:var(--gray) }
+#totals:not(:empty) { border-bottom:1px solid var(--line); padding-bottom:12px }
+#weekly .actions { margin:20px 0 10px }
+#weekly .actions button { flex:1; font-size:14px }
+#weekly small { text-align:center }
+#handoff { height:9em }
+#dubAudio { width:100%; margin-top:10px }
+li div { min-width:0; overflow-wrap:anywhere }
+li div:last-child { flex-shrink:0; max-width:42% }
+@media (max-width:950px) {
+  #tools { gap:6px }
+  #tools button { flex-direction:column; gap:4px; padding:8px 4px; font-size:13px }
+}
+@media (max-width:800px) {
+  #tools { margin-top:9px }
+  #tools button { flex-direction:row; font-size:12px; padding:6px 2px; border-radius:12px }
+  #tools svg { width:16px; height:16px }
+  #editRecipient { gap:8px; font-size:15px; min-height:38px }
+  .avatar { width:36px; height:36px; font-size:13px }
+  .identity bdi,#recipientStatus,.inspect { font-size:12px }
+  #recipientStatus { padding:4px 0 9px }
+  .sheet,#review { padding:18px }
+  .sheet label { font-size:14px }
+  #weekly { margin-top:14px }
+}
+@media (max-width:380px) {
+  #tools button { flex-direction:column; font-size:12px }
+  .sheet .actions { flex-wrap:wrap }
+}
+#assistant .line:first-child { position:sticky; top:-1px; background:white; margin:-3px 0 0; gap:6px; z-index:1 }
+#assistant { padding-top:0 }
+#assistant .line h2 { flex:1; padding:15px 0 8px; font-size:21px }
+#backToInput { min-width:40px; margin-left:-10px; color:var(--deep) }
+#closeAssistant,#backToInput { margin-top:8px }
+#original:not(:empty) { font-size:15px; color:var(--deep); margin-top:14px; padding:10px 12px; background:#f4f2ff; border-radius:12px; max-height:6em; overflow:auto }
+#assistant .actions:last-child { margin-bottom:0 }

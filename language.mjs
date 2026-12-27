@@ -1,3 +1,5 @@
+import {liteCopy} from './lite-copy.mjs'
+
 export const languages = {
   hi: {
     name: 'हिन्दी', checkout: 'भुगतान', history: 'इतिहास', title: 'भुगतान से पहले',
@@ -167,7 +169,7 @@ export const languages = {
 }
 
 export function narration(lang, { price, cost, difference, left, category }) {
-  const item = languages[lang].categories[category]
+  const item = languages[lang].categories[category] ?? liteCopy[lang].transfer
   const shortfall = Math.abs(left)
 
   switch (lang) {

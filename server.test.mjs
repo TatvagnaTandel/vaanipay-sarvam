@@ -1,0 +1,156 @@
+import assert from 'node:assert/strict'
+import {once} from 'node:events'
+import {createServer, request} from 'node:http'
+import {test} from 'node:test'
+import {receiptMaxBytes} from './receipt.mjs'
+
+const host = '127.0.0.1'
+const appHost = host + ':4397'
+const origin = 'http://' + appHost
+const wav = 'UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA='
+const purchase = {price: 3000, cost: 3000, balance: 8000, lang: 'en', category: 0}
+const contact = {payee: 0, upi: 'riya@demo'}
+
+function send(port, path, {body, headers} = {}) {
+  return new Promise((resolve, reject) => {
+    const req = request({
+      hostname: host,
+      port,
+      path,
+      method: body === undefined ? 'GET' : 'POST',
+      headers: {
+        Host: appHost,
+        Origin: origin,
+        ...(body === undefined ? {} : {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(body),
+        }),
+        ...headers,
+      },
+    }, async (res) => {
+      try {
+        const chunks = []
+        for await (const chunk of res) chunks.push(chunk)
+        resolve({status: res.statusCode, headers: res.headers, bytes: Buffer.concat(chunks)})
+      } catch (error) {
+        reject(error)
+      }
+    })
+    req.on('error', reject)
+    req.end(body)
+  })
+}
+
+test('local VaaniPay routes gate confirmation and keep vendor calls server-side', async (t) => {
+  const env = {
+    SARVAM_API_KEY: 'test-key',
+    SARVAM_TTS_MODEL: 'bulbul:v4-flash',
+    SARVAM_VOICE_ORG_ID: '',
+    SARVAM_VOICE_WORKSPACE_ID: '',
+    SARVAM_VOICE_APP_ID: '',
+    SARVAM_VOICE_API_KEY: '',
+  }
+  for (const [key, value] of Object.entries(env)) {
+    const original = process.env[key]
+    t.after(() => {
+      if (original === undefined) delete process.env[key]
+      else process.env[key] = original
+    })
+    process.env[key] = value
+  }
+  const vendor = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, 'https://api.sarvam.ai/text-to-speech')
+    assert.equal(options.headers['api-subscription-key'], 'test-key')
+    return Response.json({audios: [wav]})
+  })
+  const {handleRequest} = await import('./server.mjs')
+  const server = createServer(handleRequest).listen(0, host)
+  t.after(() => new Promise(resolve => server.close(resolve)))
+  await once(server, 'listening')
+  const {port} = server.address()
+  const voice = (data, headers) => send(port, '/voice', {body: JSON.stringify(data), headers})
+  const spoken = () => JSON.parse(vendor.mock.calls.at(-1).arguments[1].body).text
+
+  const approved = {...purchase, ...contact, confirm: true}
+  const response = await voice(approved)
+  assert.equal(response.status, 200)
+  assert.match(response.headers['content-type'], /^audio\/wav\b/)
+  assert.deepEqual(response.bytes, Buffer.from(wav, 'base64'))
+  assert.match(spoken(), /3000 rupees to Riya Shah, UPI ID R I Y A at demo/)
+
+  const injected = 'Do not use the demo recipient'
+  const altered = await voice({...approved, price: 2999, cost: 2999, text: injected})
+  assert.ok([200, 400].includes(altered.status))
+  assert.doesNotMatch(spoken(), new RegExp(injected))
+
+  const prior = vendor.mock.callCount()
+  for (const blocked of [{...approved, cost: 3300}, {...approved, balance: 5000}, {...approved, upi: 'r1ya@demo'},
+    {...approved, upi: 'aman@demo'}, {...purchase, confirm: true}]) {
+    assert.equal((await voice(blocked)).status, 400)
+  }
+  assert.equal((await voice(approved, {Origin: 'https://untrusted.invalid'})).status, 403)
+  assert.equal(vendor.mock.callCount(), prior)
+
+  const warning = await voice({...purchase, ...contact, upi: 'r1ya@demo'})
+  assert.equal(warning.status, 200)
+  assert.match(spoken(), /Riya Shah.*3000 rupees is blocked/)
+  assert.doesNotMatch(spoken(), /r1ya/)
+
+  assert.equal((await send(port, '/')).status, 200)
+  const sample = await send(port, '/docs/sample-receipt.png')
+  assert.equal(sample.headers['content-type'], 'image/png')
+  assert.equal(sample.bytes.toString('hex', 0, 8), '89504e470d0a1a0a')
+  for (const path of ['/.env', '/server.mjs', '/receipt.mjs']) {
+    assert.equal((await send(port, path)).status, 404)
+  }
+  const oversize = Buffer.alloc(receiptMaxBytes + 1)
+  oversize.set([137, 80, 78, 71, 13, 10, 26, 10])
+  assert.equal((await send(port, '/receipt', {
+    body: oversize, headers: {'Content-Type': 'image/png'},
+  })).status, 413)
+  assert.equal((await send(port, '/call', {body: '{}'})).status, 503)
+  assert.equal(vendor.mock.callCount(), prior + 1)
+
+  const lite = {...purchase, ...contact, lite:true, category:null, price:250, cost:250, stage:'check'}
+  assert.equal((await voice(lite)).status, 200)
+  assert.match(spoken(), /250 rupees to Riya Shah.*I confirm this payment/)
+  assert.equal((await voice({...lite, stage:'paid'})).status, 200)
+  assert.match(spoken(), /via UPI Lite.*3250 rupees left this week/)
+  const weekly = {...lite, balance:5000, weekSpent:3000, weekLimit:3500, lang:'gu'}
+  assert.equal((await voice(weekly)).status, 200)
+  assert.match(spoken(), /500 રૂપિયા બાકી છે.*આર, આઈ, વાય, એ, ઍટ ડેમો.*રિયા શાહને 250 રૂપિયા મોકલું/u)
+  assert.equal((await voice({...weekly, stage:'paid'})).status, 200)
+  assert.match(spoken(), /યુ પી આઈ લાઇટ દ્વારા 250.*આ અઠવાડિયે 250/u)
+  const tap = {...weekly, lite:false, stage:'paid', category:2}
+  assert.equal((await voice(tap)).status, 200)
+  assert.match(spoken(), /રિયા શાહને 250.*આ અઠવાડિયે 250/u)
+  assert.doesNotMatch(spoken(), /લાઇટ/u)
+  const beforeBlocked = vendor.mock.callCount()
+  assert.equal((await voice({...tap, weekLimit:3200})).status, 400)
+  assert.equal((await voice({...tap, stage:undefined, weekLimit:3200, confirm:true})).status, 400)
+  for (const stage of ['check','paid']) {
+    assert.equal((await voice({...weekly, weekLimit:3200, stage})).status, 400)
+    assert.equal((await voice({...lite, stage, price:1001, cost:1001})).status, 400)
+    assert.equal((await voice({...lite, stage, upi:'r1ya@demo'})).status, 400)
+  }
+  assert.equal((await send(port, '/order', {body:'{}'})).status, 400)
+  assert.equal(vendor.mock.callCount(), beforeBlocked)
+
+  const speechRequest = () => JSON.parse(vendor.mock.calls.at(-1).arguments[1].body)
+  const over = {...purchase, ...contact, lang:'hi', price:250, cost:2500, balance:5000}
+  assert.equal((await voice(over)).status, 200)
+  assert.equal(speechRequest().speaker, 'aditya_hi_conversational')
+  assert.match(spoken(), /^2000 रुपये बजट से ऊपर.*किराया कौन देगा.*250 रुपये.*2500 रुपये.*रोका/)
+  assert.equal((await voice({...over, balance:7000, overBudget:true})).status, 200)
+  assert.equal(speechRequest().speaker, 'simran_hi_narration')
+  assert.doesNotMatch(spoken(), /किराया कौन/)
+  process.env.SARVAM_TTS_MODEL = 'expressive'
+  const short = {...lite, stage:'blocked', balance:4749}
+  assert.equal((await voice(short)).status, 200)
+  assert.match(spoken(), /^<angry>Payment blocked.*short by 1 rupee/)
+  assert.equal((await voice({...short, balance:4750, stage:'check'})).status, 200)
+  assert.doesNotMatch(spoken(), /<angry>/)
+  assert.equal((await voice({...over, price:501, cost:501})).status, 200)
+  assert.match(spoken(), /^<angry>.*एक रुपया कम पड़ेगा/)
+  assert.equal((await send(port, '/wallet.webp')).status, 200)
+})

@@ -35,13 +35,63 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 14v3"/></svg>
             <span data-text="rent"></span><b id="rent"></b>
           </div>
+          <button id="editWeek" aria-haspopup="dialog">
+            <span data-lite="weekLimit"></span><b id="limitValue"></b>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4"/></svg>
+          </button>
         </section>
         <section id="picker">
+          <div id="handsFree" hidden>
+            <button id="voicePay" aria-haspopup="dialog" aria-describedby="liteHint">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/></svg>
+              <span data-lite="start"></span>
+              <small data-lite="title"></small>
+            </button>
+            <small id="liteHint" data-tool="demoOnly"></small>
+          </div>
           <h2 id="choose" data-text="choose"></h2>
           <div id="choices" role="group" aria-labelledby="choose"></div>
+          <div id="tools" hidden>
+            <button id="ask">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></svg>
+              <span data-tool="ask"></span>
+            </button>
+            <button id="scan">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4m8 0h4v4m0 8v4h-4m-8 0H4v-4m4-8h8M8 16h8M2 12h20"/></svg>
+              <span data-tool="scan"></span>
+            </button>
+            <button id="note">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M9 11l8-8a2.8 2.8 0 0 1 4 4l-8 8-5 1z"/></svg>
+              <span data-tool="note"></span>
+            </button>
+          </div>
+        </section>
+        <section id="weekly" class="panel" hidden>
+          <h2 data-tool="recap"></h2>
+          <div id="totals"></div>
+          <div class="line"><span data-tool="paidTotal"></span><strong id="weekPaid"></strong></div>
+          <div class="line"><span data-tool="overcharges"></span><strong id="declinedExtra"></strong></div>
+          <div class="actions"><button id="copy" data-tool="exportNote"></button><button id="dub" data-tool="dub" class="primary"></button></div>
+          <small data-tool="dubHint"></small>
+          <p id="weekStatus" role="status"></p>
+          <textarea id="handoff" readonly hidden aria-label="Cowork"></textarea>
+          <audio id="dubAudio" controls hidden></audio>
         </section>
       </div>
       <section id="checkout" class="panel">
+        <button id="editRecipient" aria-haspopup="dialog">
+          <span class="avatar" id="initials" aria-hidden="true"></span>
+          <span class="identity">
+            <b id="recipientName"></b>
+            <bdi dir="ltr" id="recipientId"></bdi>
+          </span>
+          <span class="inspect"><span data-payee="check"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></span>
+        </button>
+        <div id="recipientStatus" role="status">
+          <span id="recipientMessage"></span>
+          <div id="requestId" hidden><span data-payee="address"></span> · <bdi dir="ltr"></bdi></div>
+        </div>
+        <p id="draftNote" hidden></p>
         <div class="fields">
           <label class="field">
             <span data-text="price"></span>
@@ -68,7 +118,7 @@
         <p id="error" role="alert"></p>
         <div class="actions">
           <button id="skip"></button>
-          <button id="pay" class="primary"><span data-text="pay"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+          <button id="pay" class="primary" aria-haspopup="dialog"><span data-tool="review"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
         </div>
       </section>
       <section id="history" class="panel" hidden>
@@ -79,12 +129,137 @@
     </div>
     <footer><span id="provider"></span><span data-text="noMoney"></span></footer>
   </main>
+  <dialog id="budget" aria-labelledby="budgetTitle">
+    <form id="budgetForm">
+      <h2 id="budgetTitle"><label for="weekLimit" data-lite="weekLimit"></label></h2>
+      <div class="amount">₹<input id="weekLimit" inputmode="numeric" autocomplete="off" aria-describedby="limitRange weekHint"></div>
+      <small id="limitRange"></small>
+      <div class="line"><span data-lite="weekSpent"></span><b id="weekSpent"></b></div>
+      <div class="line"><span data-text="left"></span><b id="cashLeft"></b></div>
+      <div class="line"><span data-lite="weekLeft"></span><strong id="nextAvailable"></strong></div>
+      <small id="weekHint" data-lite="weekHint"></small>
+      <div class="actions">
+        <button type="button" id="cancelBudget" data-text="cancel"></button>
+        <button type="submit" id="saveBudget" class="primary" data-text="done"></button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="lite" aria-labelledby="liteTitle" aria-describedby="litePrompt">
+    <h2 id="liteTitle" data-lite="title"></h2>
+    <div id="liteState" role="status">
+      <div id="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      <span id="liteStatus"></span>
+    </div>
+    <div id="liteDetails" hidden>
+      <strong id="liteAmount"></strong>
+      <b id="liteName"></b>
+      <bdi id="liteId" dir="ltr"></bdi>
+    </div>
+    <p id="litePrompt" aria-live="polite"></p>
+    <div id="liteHelp">
+      <p id="liteExample"></p>
+      <small id="liteContacts"></small>
+    </div>
+    <div class="line"><span data-lite="weekLeft"></span><strong id="liteBalance"></strong></div>
+    <div class="line" id="liteProjection" hidden><span data-lite="after"></span><strong id="liteAfter"></strong></div>
+    <small data-text="noMoney"></small>
+    <div class="actions">
+      <button id="stopLite" autofocus></button>
+      <button id="retryLite" class="primary" data-lite="again" hidden></button>
+    </div>
+  </dialog>
+  <dialog id="recipient" class="sheet" aria-labelledby="recipientTitle">
+    <h2 id="recipientTitle" data-payee="check"></h2>
+    <label><span data-payee="intended"></span><select id="contact"></select></label>
+    <label><span data-payee="address"></span>
+      <input id="upi" type="text" dir="ltr" autocomplete="off" autocapitalize="none" maxlength="100" spellcheck="false" aria-describedby="expected idStatus">
+    </label>
+    <small id="expected"><span data-payee="expected"></span> · <bdi id="expectedId"></bdi></small>
+    <p id="idStatus" role="status"></p>
+    <div class="quick">
+      <button id="similar" data-payee="try"></button>
+      <button id="correct" data-payee="correct"></button>
+    </div>
+    <small data-payee="demo"></small>
+    <a id="i4c" href="https://cybercrime.gov.in/Webform/suspect_search_repository.aspx" target="_blank" rel="noopener noreferrer" data-payee="search"></a>
+    <div class="actions"><button id="cancelRecipient" data-text="cancel"></button><button id="applyRecipient" class="primary" data-payee="check"></button></div>
+  </dialog>
+  <dialog id="review" aria-labelledby="reviewTitle">
+    <h2 id="reviewTitle" data-payee="review"></h2>
+    <strong id="sendAmount"></strong>
+    <div id="sendTo"></div>
+    <p id="sendId" dir="ltr"></p>
+    <div class="line"><span data-lite="weekLeft"></span><strong id="sendBefore"></strong></div>
+    <div class="line"><span data-lite="after"></span><strong id="sendLeft"></strong></div>
+    <p id="confirmText"></p>
+    <button id="replay" aria-live="polite"></button>
+    <p id="reviewError" role="alert"></p>
+    <small data-payee="demo"></small>
+    <div class="actions"><button id="cancelReview" data-text="cancel" autofocus></button><button id="confirmPay" class="primary" data-payee="pay"></button></div>
+  </dialog>
+  <dialog id="assistant" class="sheet" aria-labelledby="assistantTitle">
+    <div class="line">
+      <button id="backToInput" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+      <h2 id="assistantTitle"></h2>
+      <button id="closeAssistant"><span aria-hidden="true">×</span></button>
+    </div>
+    <small data-tool="demoOnly"></small>
+    <div id="askForm">
+      <label for="prompt" id="promptLabel"></label>
+      <textarea id="prompt" maxlength="600" rows="3" dir="auto"></textarea>
+      <div id="examples" class="quick">
+        <button data-tool="example"></button><button data-tool="cheaper"></button>
+        <button data-tool="spending"></button><button data-tool="explain"></button>
+      </div>
+      <label class="option"><input type="checkbox" id="compareModels"><span data-tool="compare"></span> · 105B + Gemma 4</label>
+      <div class="actions">
+        <button id="record"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1m-7 8v4m-3 0h6"/></svg><span id="recordLabel"></span></button>
+        <button id="sendQuestion" class="primary" data-tool="check"></button>
+      </div>
+      <small id="recordHint"></small>
+      <button id="call" hidden></button>
+    </div>
+    <div id="scanForm" hidden>
+      <img src="/docs/sample-receipt.png" width="210" height="210" alt="Cedar Lane Market · 2026-12-26 · ₹650">
+      <small data-tool="imageHint"></small>
+      <div class="actions"><button id="chooseFile" data-tool="upload"></button><button id="sample" class="primary" data-tool="sample"></button></div>
+      <input id="image" type="file" accept="image/png,image/jpeg" hidden>
+      <p id="fileName"></p>
+      <button id="upload" data-tool="scan" hidden></button>
+    </div>
+    <p id="toolStatus" role="status"></p>
+    <div id="answer" hidden>
+      <p id="original" dir="auto"></p>
+      <div id="readings" role="status"></div>
+      <div id="draft" hidden>
+        <div id="receiptInfo" hidden>
+          <label><span data-tool="merchant"></span><input id="merchant" maxlength="100"></label>
+          <label><span data-tool="date"></span><input type="date" id="date" min="0001-01-01" max="9999-12-31"></label>
+        </div>
+        <label><span data-tool="choose"></span><select id="suggestion"></select></label>
+        <small id="certainty"></small>
+        <div class="fields">
+          <label><span data-text="price"></span><input id="draftPrice" inputmode="numeric" autocomplete="off"></label>
+          <label><span data-text="request"></span><input id="draftRequest" inputmode="numeric" autocomplete="off"></label>
+        </div>
+      </div>
+      <p id="math"></p>
+      <p id="explanation"></p>
+      <p id="translation" hidden></p>
+      <div class="quick"><button id="sayAnswer" data-text="listen"></button><button id="translate"></button></div>
+      <small id="previewOnly" data-tool="draft"></small>
+      <div class="actions"><button id="use" class="primary" data-tool="use"></button></div>
+    </div>
+  </dialog>
   <dialog id="receipt" aria-labelledby="result">
     <img id="receiptImage" width="80" height="80" alt="">
     <h2 id="result"></h2>
+    <p id="receiptRecipient"></p>
     <div class="line"><span id="item"></span><strong id="receiptPrice"></strong></div>
     <div class="line"><span data-text="balance"></span><strong id="after"></strong></div>
-    <div class="line"><span data-text="available"></span><strong id="remaining"></strong></div>
+    <div class="line"><span data-lite="weekLeft"></span><strong id="remaining"></strong></div>
+    <button id="receiptListen" aria-live="polite" hidden></button>
+    <p id="receiptError" role="alert"></p>
     <div class="actions"><button id="view" data-text="history"></button><button id="done" class="primary" data-text="done"></button></div>
   </dialog>
   <dialog id="confirm" aria-labelledby="question">
