@@ -12,11 +12,14 @@ const money = n => '₹' + n.toLocaleString('en-IN')
 const image = i => '/categories/' + items[i] + '.png'
 const historyKey = 'vaanipay.history'
 const limitKey = 'vaanipay.weekLimit'
+const trackerKey = 'vaanipay.tracker'
 const android = location.hostname === 'appassets.androidplatform.net'
+const tracker = android ? null : await import('./tracker.mjs')
 const compare = $('compare')
 const listen = $('listen')
 const audio = new Audio()
 let lang = 'en', category = 0, entries = [], balance = wallet
+let storedTracker, trackerPaise = null, trackerInvalid = false
 let weekLimit = maxWeekLimit, storedLimit, currentWeek, rollover
 let payee = 0, upi = contacts[0].id, note = '', receiptDate, reviewing
 let requestEdited = false
@@ -32,13 +35,27 @@ function readHistory() {
   try {
     stored = localStorage.getItem(historyKey)
     storedLimit = localStorage.getItem(limitKey)
+    storedTracker = localStorage.getItem(trackerKey)
+    trackerPaise = null
+    trackerInvalid = false
+    try {
+      if (tracker && storedTracker !== null) {
+        trackerPaise = tracker.currentTracker(storedTracker)
+        if (trackerPaise === null && localStorage.getItem(trackerKey) === storedTracker) {
+          localStorage.removeItem(trackerKey)
+          storedTracker = null
+        }
+      }
+    } catch {
+      trackerInvalid = true
+    }
     const data = stored === null ? [] : JSON.parse(stored)
     balance = balanceOf(data)
     entries = data
     const limit = storedLimit === null ? maxWeekLimit : Number(storedLimit)
     available({balance, weekLimit:limit})
     weekLimit = limit
-    corrupt = false
+    corrupt = trackerInvalid
   } catch {
     corrupt = true
   }
@@ -47,7 +64,7 @@ function save(data) {
   try {
     const next = JSON.stringify(data)
     const nextBalance = balanceOf(data)
-    if (localStorage.getItem(historyKey) !== stored || localStorage.getItem(limitKey) !== storedLimit) {
+    if (storageChanged()) {
       readHistory()
       render()
       throw new Error('Changed in another tab')
@@ -58,15 +75,19 @@ function save(data) {
     stored = next
     entries = data
     balance = nextBalance
-    corrupt = false
+    corrupt = trackerInvalid
     return true
   } catch {
     $('storage').textContent = t.storageError
     return false
   }
 }
+function storageChanged() {
+  return localStorage.getItem(historyKey) !== stored || localStorage.getItem(limitKey) !== storedLimit
+    || localStorage.getItem(trackerKey) !== storedTracker
+}
 function budget() {
-  return {balance, weekLimit, weekSpent:spentThisWeek(entries)}
+  return {balance, weekLimit, weekSpent:spentThisWeek(entries), trackerSpent:Math.ceil(trackerPaise / 100)}
 }
 function reloadWallet() {
   document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close())
@@ -74,7 +95,7 @@ function reloadWallet() {
   render()
 }
 window.addEventListener('storage', e => {
-  if (e.key === historyKey || e.key === limitKey || e.key === null) reloadWallet()
+  if (e.key === historyKey || e.key === limitKey || e.key === trackerKey || e.key === null) reloadWallet()
 })
 function checkWeek() {
   const start = weekStart()
@@ -274,8 +295,9 @@ function render() {
   document.querySelectorAll('[data-payee]').forEach(el => { el.textContent = payeeCopy[lang][el.dataset.payee] })
   document.querySelectorAll('[data-tool]').forEach(el => { el.textContent = toolsCopy[lang][el.dataset.tool] })
   document.querySelectorAll('[data-lite]').forEach(el => { el.textContent = liteCopy[lang][el.dataset.lite] })
+  refreshTracker?.({lang, close:t.cancel, paise:trackerPaise, trackerInvalid, corrupt, entries})
   $('voicePay').disabled = corrupt
-  $('storage').textContent = corrupt ? t.storageError : ''
+  $('storage').textContent = trackerInvalid ? $('openTracker').textContent.trim() + ' · ' + t.storageError : corrupt ? t.storageError : ''
   $('title').textContent = showingHistory ? t.history : t.title
   $('switch').querySelector('span').textContent = showingHistory ? t.newPayment : t.history
   $('switch').querySelector('path').setAttribute('d', showingHistory
@@ -298,7 +320,7 @@ function render() {
 }
 function renderHistory() {
   $('empty').hidden = entries.length > 0 || corrupt
-  $('clear').hidden = !entries.length && !corrupt
+  $('clear').hidden = !entries.length && (!corrupt || trackerInvalid)
   const fmt = new Intl.DateTimeFormat(tag(), {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
   $('list').replaceChildren()
   for (const entry of entries.slice().reverse()) {
@@ -520,6 +542,22 @@ async function play(data, button) {
 listen.onclick = () => play(purchase(), listen)
 $('replay').onclick = () => play({...purchase(), confirm:true}, $('replay'))
 
+const refreshTracker = tracker?.initTracker({
+  $, money, stopVoice,
+  state: () => ({entries, budget:budget()}),
+  save(value) {
+    try {
+      if (!storageChanged()) {
+        if (value === null) localStorage.removeItem(trackerKey)
+        else localStorage.setItem(trackerKey, value)
+      }
+      reloadWallet()
+    } catch {
+      $('tracker').close()
+      $('storage').textContent = t.storageError
+    }
+  }
+})
 const assistant = !android ? initAssistant({
   $, money, amount, stopVoice, play,
   state: () => ({data:purchase(), entries, corrupt}),

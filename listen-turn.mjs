@@ -1,7 +1,6 @@
 const formats = ['audio/webm', 'audio/ogg', 'audio/mp4']
 const sampleMs = 50
 const startTimeoutMs = 8_000
-const endSilenceMs = 1_100
 const maxTurnMs = 15_000
 
 export async function listenTurn(signal, onListening) {
@@ -38,20 +37,25 @@ export async function listenTurn(signal, onListening) {
 
         recorder.start()
         const started = performance.now()
-        let noise = 0.006, voiceSamples = 0, lastVoice = null
+        let noise = 0.006, voiceSamples = 0, voicedMs = 0, lastVoice = null
         // shortcut: RMS can mistake loud background for speech, use a VAD if that becomes common.
         monitor = setInterval(() => {
           const now = performance.now()
           analyser.getFloatTimeDomainData(samples)
           const rms = Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length)
-          const voiced = rms > Math.max(0.015, noise * 2.5)
+          const voiced = rms > Math.max(0.008, noise * 2.5)
           if (voiced) {
-            if (++voiceSamples >= 3 || lastVoice !== null) lastVoice = now
+            if (++voiceSamples >= 3 || lastVoice !== null) {
+              voicedMs += sampleMs
+              lastVoice = now
+            }
           } else {
             voiceSamples = 0
             noise += (rms - noise) * 0.1
           }
 
+          // Allow a longer pause after a short opening like “Pay Aman”.
+          const endSilenceMs = voicedMs >= 700 ? 700 : 1_100
           if (lastVoice !== null && now - lastVoice >= endSilenceMs) {
             completing = true
             clearInterval(monitor)

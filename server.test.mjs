@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
+import {mkdtemp, readdir, rm, writeFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import {createServer, request} from 'node:http'
 import {test} from 'node:test'
 import {receiptMaxBytes} from './receipt.mjs'
@@ -42,7 +45,11 @@ function send(port, path, {body, headers} = {}) {
 }
 
 test('local VaaniPay routes gate confirmation and keep vendor calls server-side', async (t) => {
+  const home = await mkdtemp(join(tmpdir(),'vaanipay-test-'))
+  t.after(() => rm(home, {recursive:true}))
   const env = {
+    HOME: home,
+    USERPROFILE: home,
     SARVAM_API_KEY: 'test-key',
     SARVAM_TTS_MODEL: 'bulbul:v4-flash',
     SARVAM_VOICE_ORG_ID: '',
@@ -98,6 +105,8 @@ test('local VaaniPay routes gate confirmation and keep vendor calls server-side'
   assert.doesNotMatch(spoken(), /r1ya/)
 
   assert.equal((await send(port, '/')).status, 200)
+  for (const asset of ['tracker', 'tracker-csv', 'tracker-copy'])
+    assert.equal((await send(port, '/' + asset + '.mjs')).headers['content-type'], 'text/javascript')
   const sample = await send(port, '/docs/sample-receipt.png')
   assert.equal(sample.headers['content-type'], 'image/png')
   assert.equal(sample.bytes.toString('hex', 0, 8), '89504e470d0a1a0a')
@@ -131,6 +140,8 @@ test('local VaaniPay routes gate confirmation and keep vendor calls server-side'
   assert.match(spoken(), /રિયા શાહને 250.*આ અઠવાડિયે 250/u)
   assert.doesNotMatch(spoken(), /લાઇટ/u)
   const beforeBlocked = vendor.mock.callCount()
+  assert.equal((await voice({...approved, trackerSpent:501})).status, 400)
+  assert.equal((await voice({...lite, trackerSpent:3251})).status, 400)
   assert.equal((await voice({...tap, weekLimit:3200})).status, 400)
   assert.equal((await voice({...tap, stage:undefined, weekLimit:3200, confirm:true})).status, 400)
   for (const stage of ['check','paid']) {
@@ -153,8 +164,14 @@ test('local VaaniPay routes gate confirmation and keep vendor calls server-side'
   const short = {...lite, stage:'blocked', balance:4749}
   assert.equal((await voice(short)).status, 200)
   assert.match(spoken(), /^<angry>Payment blocked.*short by 1 rupee/)
+  assert.equal(speechRequest().model, 'expressive')
   assert.equal((await voice({...short, balance:4750, stage:'check'})).status, 200)
+  assert.equal(speechRequest().model, 'bulbul:v4-flash')
   assert.doesNotMatch(spoken(), /<angry>/)
+  assert.match(spoken(), /or “Can-sel”\.$/)
+  assert.equal((await voice({lang:'en', lite:true, stage:'cancelled'})).status, 200)
+  assert.equal(speechRequest().model, 'bulbul:v4-flash')
+  assert.equal(spoken(), 'Cancelled. Nothing was paid.')
   assert.equal((await voice({...over, price:501, cost:501})).status, 200)
   assert.match(spoken(), /^<angry>.*एक रुपया कम पड़ेगा/)
   assert.equal((await send(port, '/wallet.webp')).status, 200)
@@ -178,4 +195,53 @@ test('local VaaniPay routes gate confirmation and keep vendor calls server-side'
   const denied = await send(port, '/cowork', {body:recapBody})
   assert.equal(denied.status, 403)
   assert.doesNotMatch(denied.bytes.toString(), /private details/)
+
+  await t.test('Hindi speech shares pending requests, survives restarts and never reuses a different payment', async () => {
+    const directory = join(home,'.cache','vaanipay','hi')
+    const before = await readdir(directory)
+    const bytes = Buffer.concat([Buffer.from(wav,'base64'), Buffer.alloc(16)])
+    bytes.writeUInt32LE(bytes.length - 8, 4)
+    bytes.writeUInt32LE(16, 40)
+    vendor.mock.mockImplementation(async () => {
+      bytes[44]++
+      return Response.json({audios:[bytes.toString('base64')]})
+    })
+    const aman = {...lite, lang:'hi', payee:1, upi:'aman@demo', price:300, cost:300}
+    const count = vendor.mock.callCount()
+    const [first, duplicate] = await Promise.all([voice(aman), voice(aman)])
+    assert.equal(first.status, 200)
+    assert.deepEqual(first.bytes, duplicate.bytes)
+    assert.equal(vendor.mock.callCount(), count + 1)
+    const files = (await readdir(directory)).filter(name => !before.includes(name))
+    assert.equal(files.length, 1)
+    for (const change of [contact, {stage:'paid'}, {price:301,cost:301}, {weekLimit:2000}]) {
+      const next = await voice({...aman,...change})
+      assert.equal(next.status, 200)
+      assert.notDeepEqual(next.bytes, first.bytes)
+    }
+    assert.deepEqual((await voice(aman)).bytes, first.bytes)
+    assert.equal(vendor.mock.callCount(), count + 5)
+    assert.equal((await voice({...aman, upi:'r1ya@demo'})).status, 400)
+
+    async function freshVoice(label) {
+      const mod = await import('./server.mjs?' + label)
+      const fresh = createServer(mod.handleRequest).listen(0,host)
+      await once(fresh, 'listening')
+      try { return await send(fresh.address().port,'/voice',{body:JSON.stringify(aman)}) }
+      finally { fresh.close() }
+    }
+    assert.deepEqual((await freshVoice('restart')).bytes, first.bytes)
+    assert.equal(vendor.mock.callCount(), count + 5)
+    await writeFile(join(directory,files[0]), first.bytes.subarray(0,48))
+    assert.equal((await freshVoice('truncated')).status, 200)
+    assert.equal(vendor.mock.callCount(), count + 6)
+    const manual = {...aman, lite:false, stage:undefined, confirm:true, category:0}
+    assert.equal((await voice(manual)).status, 200)
+    assert.equal(speechRequest().model, 'expressive')
+    process.env.SARVAM_TTS_MODEL = 'bulbul:v4-flash'
+    vendor.mock.mockImplementationOnce(async () => new Response(null,{status:503}))
+    assert.equal((await voice(manual)).status, 503)
+    assert.equal((await voice(manual)).status, 200)
+    assert.equal(vendor.mock.callCount(), count + 9)
+  })
 })

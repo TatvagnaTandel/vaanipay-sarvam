@@ -309,8 +309,8 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
     stopVoice()
     $('translation').hidden = true
     if (price && cost) {
-      const {balance, weekLimit, weekSpent, lang} = state().data
-      showAnswer({price,cost,balance,weekLimit,weekSpent,lang,category:Number($('suggestion').value)}, true)
+      const {balance, weekLimit, weekSpent, trackerSpent, lang} = state().data
+      showAnswer({price,cost,balance,weekLimit,weekSpent,trackerSpent,lang,category:Number($('suggestion').value)}, true)
     } else {
       answer = null
       $('explanation').textContent = !price && cost ? copy.requestedOnly : t.invalid
@@ -334,7 +334,7 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
       return
     }
     const {speech, left, difference, weekly} = preview(data)
-    const start = weekly ? liteCopy[data.lang].weekLimit + ' ' + money(data.weekLimit) + ' − ' + money(data.weekSpent)
+    const start = weekly ? liteCopy[data.lang].weekLimit + ' ' + money(data.weekLimit) + ' − ' + money(data.weekSpent + data.trackerSpent)
       : money(data.balance) + ' − ' + money(rent)
     $('math').textContent = start + ' − ' + money(data.cost)
       + ' = ' + (left < 0 ? '−' : '') + money(Math.abs(left))
@@ -346,8 +346,8 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
     stopVoice()
     $('translation').hidden = true
     run(async signal => {
-      const {price,cost,balance,weekLimit,weekSpent,category,lang} = answer
-      const result = await post('/translate', {price,cost,balance,weekLimit,weekSpent,category,lang}, signal)
+      const {price,cost,balance,weekLimit,weekSpent,trackerSpent,category,lang} = answer
+      const result = await post('/translate', {price,cost,balance,weekLimit,weekSpent,trackerSpent,category,lang}, signal)
       if (signal.aborted) return
       status()
       $('translation').lang = result.lang

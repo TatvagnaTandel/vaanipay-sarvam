@@ -41,8 +41,8 @@ function validCopy(text, lang, facts) {
 }
 
 export async function translateBudget(data, apiKey) {
-  const { price, cost, balance, weekLimit, weekSpent, category, lang: uiLang } = data ?? {}
-  const purchase = { price, cost, balance, weekLimit, weekSpent, category }
+  const { price, cost, balance, weekLimit, weekSpent, trackerSpent, category, lang: uiLang } = data ?? {}
+  const purchase = { price, cost, balance, weekLimit, weekSpent, trackerSpent, category }
   let result
   try {
     result = preview({ ...purchase, lang: uiLang })
