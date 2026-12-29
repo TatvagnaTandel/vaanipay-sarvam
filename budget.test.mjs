@@ -9,6 +9,16 @@ import {homeCopy} from './home-copy.mjs'
 const purchase = {price:3000, cost:3000, balance:8000, lang:'hi', category:0}
 const check = price => preview({...purchase, price, cost:price})
 
+test('voice demo and retry prompts use the current budget and language, without a payment draft', () => {
+  for (const [lang, copy] of Object.entries(liteCopy)) {
+    const data = {lang, lite:true, balance:8000, weekLimit:600, trackerSpent:100}
+    assert.equal(liteSpeech({...data, stage:'overspend'}), copy.overSpeech(500, 1000, 500) + ' ' + copy.rentWarning)
+    assert.equal(liteSpeech({...data, stage:'retryConfirm'}), copy.prompt)
+    assert.equal(liteSpeech({...data, stage:'retryAmount'}), copy.retryAmount)
+    assert.throws(() => liteSpeech({...data, stage:'paid'}))
+  }
+})
+
 test('only a rent shortfall triggers the localized rent question', () => {
   for (const [lang, {rentWarning}] of Object.entries(liteCopy)) {
     const draft = {...purchase, lang, price:4000, cost:4000}

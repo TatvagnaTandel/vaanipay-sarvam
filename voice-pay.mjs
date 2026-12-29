@@ -10,7 +10,17 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 // Playback must finish, not just start, before a reply can authorize the demo.
 async function say(data, audio, signal, onStart) {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(60_000)])
-  const clip = await post('/voice', data, deadline)
+  let clip
+  if (data.stage === 'overspend' && data.personality === 'sarcastic') {
+    try {
+      clip = await post('/voice', data, AbortSignal.any([deadline, AbortSignal.timeout(6000)]))
+    } catch {
+      deadline.throwIfAborted()
+      const saved = await fetch('/assets/rent-' + data.lang + '.mp3', {signal:deadline})
+      if (!saved.ok) throw new Error('Warning unavailable')
+      clip = await saved.blob()
+    }
+  } else clip = await post('/voice', data, deadline)
   const buffer = await audio.decodeAudioData(await clip.arrayBuffer())
   deadline.throwIfAborted()
   if (audio.state !== 'running' || !buffer.length) throw new Error('Voice playback unavailable')
@@ -49,12 +59,13 @@ export function initVoicePay({$, stopVoice, state, request, approve, home}) {
   const orbit = $('orbit'), halo = $('halo'), demo = $('voiceDemo')
   let session
   $('handsFree').hidden = false
-  $('voicePay').onclick = () => start(false)
-  $('confirmVoice').onclick = () => start(true)
+  $('voicePay').onclick = () => start('order')
+  $('confirmVoice').onclick = () => start('reply')
   demo.onclick = () => {
-    if (!session || demo.hidden) return
-    stop()
-    $('tryOver').click()
+    if (!session || demo.hidden || !dialog.open) return
+    // Cancel even a pending transcription before playing the example in this dialog.
+    endSession()
+    return start('overspend')
   }
 
   function level(value) {
@@ -62,12 +73,15 @@ export function initVoicePay({$, stopVoice, state, request, approve, home}) {
     halo.style.transform = 'scale(' + (1 + 0.22 * value) + ')'
     halo.style.opacity = String(Math.min(1, value * 1.45))
   }
-  function stop() {
-    if (!session) return
+  function endSession() {
     session.abort()
     session = undefined
     demo.hidden = true
     level(0)
+  }
+  function stop() {
+    if (!session) return
+    endSession()
     dialog.close()
     review.close()
     receipt.close()
@@ -85,7 +99,8 @@ export function initVoicePay({$, stopVoice, state, request, approve, home}) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) leave() })
   window.addEventListener('pagehide', leave)
 
-  async function start(replyOnly) {
+  async function start(mode) {
+    const replyOnly = mode === 'reply'
     const checkout = state()
     if (session || checkout.corrupt || document.hidden || replyOnly !== review.open) return
     stopVoice()
@@ -154,7 +169,8 @@ export function initVoicePay({$, stopVoice, state, request, approve, home}) {
       status.textContent = copy.working
       const reply = await post('/hear', clip, deadline, {'X-Language':lang, 'X-Mode':confirming ? 'reply' : 'order'})
       deadline.throwIfAborted()
-      if (!dialog.open || document.hidden || !reply.text?.trim()) throw new Error('Missing voice turn')
+      if (!dialog.open || document.hidden) throw new Error('Voice turn ended')
+      if (!reply.text?.trim()) return {}
       heard.textContent = '“' + reply.text + '”'
       return reply
     }
@@ -174,28 +190,46 @@ export function initVoicePay({$, stopVoice, state, request, approve, home}) {
       }
     }
 
-    async function firstOrder() {
-      const offer = offerDemo()
-      for (let attempt = 0; attempt < 2; attempt++) {
-        let text
+    async function listenFor(payment) {
+      const offer = !payment && offerDemo()
+      const blocked = payment?.stage === 'blocked'
+      const stage = !payment ? 'invalid' : blocked ? 'retryAmount' : 'retryConfirm'
+      for (let attempt = 0; attempt < 3; attempt++) {
+        let turn
         try {
-          text = (await hear()).text
+          turn = await hear(payment)
         } catch (error) {
           if (error.code !== 'NO_SPEECH' && error.status !== 422) throw error
         } finally {
-          await offer
-          if (!signal.aborted) demo.hidden = true
+          if (offer && !attempt) {
+            await offer
+            if (!signal.aborted) demo.hidden = true
+          }
         }
         signal.throwIfAborted()
-        if (text && liteReply(text, lang) === 'cancelled') return {intent:'cancel'}
-        const order = text && await post('/order', {text}, AbortSignal.any([signal, AbortSignal.timeout(30_000)]))
-        signal.throwIfAborted()
-        if (order && order.intent !== 'unsupported') return {...order, text}
-        if (attempt === 0) {
+        if (turn?.text) {
+          const {text, correction} = turn
+          const reply = liteReply(text, lang)
+          if (reply === 'cancelled') return {intent:'cancel'}
+          if (!payment) {
+            const order = await post('/order', {text}, AbortSignal.any([signal, AbortSignal.timeout(30_000)]))
+            signal.throwIfAborted()
+            if (order.intent !== 'unsupported') return {...order, text}
+          } else {
+            if (reply === 'confirm' && payment.stage === 'check') return {intent:'confirm'}
+            if (payment.canRevise && Number.isInteger(correction)) return {intent:'revise', correction, text}
+          }
+        }
+        if (attempt < 2) {
+          const retry = {lang, lite:true, stage}
           status.textContent = copy.again
-          prompt.textContent = copy.invalid
+          prompt.textContent = liteSpeech(retry)
           dialog.dataset.phase = 'working'
-          await speak({lang, lite:true, stage:'invalid'})
+          try { await speak(retry) }
+          catch {
+            signal.throwIfAborted()
+            await wait(1500)
+          }
           await wait(250)
         }
       }
@@ -203,6 +237,22 @@ export function initVoicePay({$, stopVoice, state, request, approve, home}) {
     }
 
     async function run() {
+      if (mode === 'overspend') {
+        const {weekLimit, weekSpent, trackerSpent} = checkout
+        const sample = {lang, personality, lite:true, stage:'overspend', balance, weekLimit, weekSpent, trackerSpent}
+        dialog.dataset.phase = 'overspend'
+        $('liteHint').hidden = true
+        $('liteError').textContent = ''
+        status.textContent = t.blocked
+        prompt.textContent = liteSpeech(sample)
+        heard.textContent = t.over + ' · ₹500'
+        show()
+        channel.audio = new AudioContext()
+        await channel.audio.resume()
+        try { await speak(sample) }
+        catch { if (!signal.aborted) $('liteError').textContent = t.error }
+        return
+      }
       let data = checkout.review
       if (replyOnly) {
         review.classList.add('spoken')
@@ -211,7 +261,7 @@ export function initVoicePay({$, stopVoice, state, request, approve, home}) {
         // Use the spoken confirmation cue even for a manual purchase. Its receipt keeps the original route.
         if (!data.lite) data = {...data, lite:true, stage:'check'}
       } else {
-        const order = await firstOrder()
+        const order = await listenFor()
         if (!dialog.open || document.hidden) return
         if (order.intent === 'cancel') return result('cancelled')
         if (order.intent === 'available' || order.intent === 'spent') {
@@ -230,13 +280,12 @@ export function initVoicePay({$, stopVoice, state, request, approve, home}) {
         // Leave a quiet gap so the prompt's tail cannot become the reply.
         await wait(250)
         if (!review.open || document.hidden) return
-        const {text, correction} = await hear(data)
+        const {intent, text, correction} = await listenFor(data)
         signal.throwIfAborted()
         if (!review.open || document.hidden) return
-        const reply = liteReply(text, lang)
-        if (reply === 'cancelled') return result('cancelled')
-        if (reply === 'confirm' && data.stage === 'check') break
-        if (!data.canRevise || !Number.isInteger(correction)) return result('unclear')
+        if (intent === 'cancel') return result('cancelled')
+        if (intent === 'confirm') break
+        if (intent !== 'revise') return result('unclear')
         // A revision preserves the recipient and goes through a fresh review and readback.
         data = request(data.payee, correction, data.category, text)
       }

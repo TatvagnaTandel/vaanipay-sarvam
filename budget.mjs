@@ -174,6 +174,12 @@ export function liteSpeech(data) {
     throw new RangeError('Invalid voice session')
   const copy = liteCopy[lang]
   if (stage === 'voiceSample') return warningLine(data)
+  if (stage === 'overspend') {
+    const left = available(data)
+    return copy.overSpeech(left, left + 500, 500) + ' ' + warningLine(data)
+  }
+  if (stage === 'retryConfirm') return copy.prompt
+  if (stage === 'retryAmount') return copy.retryAmount
   if (['ready','invalid','cancelled','unclear','failed'].includes(stage)) return copy[stage]
   if (stage === 'conflict') return payeeCopy[lang].stop
   if (stage === 'amountConflict') return languages[lang].blocked + '. ' + languages[lang].compare + '.'

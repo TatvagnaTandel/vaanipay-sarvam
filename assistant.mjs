@@ -297,7 +297,7 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
       if (intent === 'unsupported' || (mode === 'note' && intent !== 'purchase')) return status(mode === 'note' ? copy.onlyNotes : copy.unavailable)
       const lines = ['Sarvam 105B · ' + describe(reading)]
       if (compare) {
-        lines.push('Gemma 4 · ' + (second ? describe(second) : copy.unavailable))
+        lines.push('Token Factory · ' + (second ? describe(second) : copy.unavailable))
         lines.push(second && JSON.stringify(reading) === JSON.stringify(second) ? copy.agree : copy.disagree)
       }
       $('readings').textContent = lines.join('\n')

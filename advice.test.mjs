@@ -10,7 +10,7 @@ function completion(value) {
   return Response.json({ choices: [{ message: { content: JSON.stringify(value) } }] })
 }
 
-test('uses 105B and Gemma for separate readings of the same submitted text', async (t) => {
+test('uses 105B and Token Factory for separate readings of the same submitted text', async (t) => {
   const text = 'जूते तीन हजार के हैं पर 3300 मांग रहे हैं।'
   const expected = { intent: 'purchase', price: 3000, request: 3300, category: 0 }
   const fetchMock = t.mock.method(globalThis, 'fetch', async () => completion({

@@ -6,17 +6,17 @@ When the price and recipient match, VaaniPay tells you how much you can spend th
 
 **All payments are simulated.** The wallet, contacts and UPI Lite flow are fictional. VaaniPay has no connection to a bank or the UPI network.
 
-**[Open the public demo](https://vaanipay-sarvam.winners-0695.chatgpt.site/)** and tap **Pay Riya 250 rupees** to hear a prerecorded Sarvam confirmation. Try the weekly budget, tracker CSV, recipient check and sample receipt without a key. Custom speech and microphone input depend on browser support.
-
-The public demo and screenshots show the earlier interface. [Run the app locally](#run-locally) to try the language picker and one-tap voice checkout. Live Sarvam speech, receipt uploads and private agents require your own credentials.
-
-[Run locally](#run-locally) · [Try the Gujarati demo](#try-the-gujarati-demo) · [Use a tracker CSV](#use-a-tracker-csv) · [Pay by voice](#pay-by-voice) · [Sarvam features](#sarvam-features) · [Watch the 15-second Hindi price check](https://drive.google.com/file/d/1pmieyZtZaFaH5YAL1o-73eGncWG9b8pV/view)
-
 <p align="center">
-  <img src="docs/checkout.png" width="31%" alt="The demo wallet has ₹3,500 available this week. Buying ₹3,000 shoes would leave ₹500.">
-  <img src="docs/hindi.png" width="31%" alt="A Hindi warning blocks a ₹3,300 request for the ₹3,000 shoes.">
-  <img src="docs/history.png" width="31%" alt="History shows ₹650 paid, ₹300 in declined extras and a Cowork tip to compare the request with the agreed price.">
+  <img src="docs/home.png" width="31%" alt="VaaniPay home with Tap to speak, four saved contacts and ₹3,500 left this week.">
+  <img src="docs/listening.png" width="31%" alt="An orange ring lights up while VaaniPay listens. The over-budget demo is available below it.">
+  <img src="docs/overspend.png" width="31%" alt="The talking purse blocks a ₹4,000 example because it exceeds the weekly budget by ₹500.">
 </p>
+
+[Run locally](#run-locally) · [Pay by voice](#pay-by-voice) · [Try the Gujarati demo](#try-the-gujarati-demo) · [Use a tracker CSV](#use-a-tracker-csv) · [Sarvam features](#sarvam-features)
+
+**Try the voice demo.** In the [local app](#run-locally), select **Tap to speak**. After two seconds, tap the question about going over budget. The wallet speaks the warning on the same screen. The screenshots here show this version.
+
+The [public demo](https://vaanipay-sarvam.winners-0695.chatgpt.site/) uses an earlier interface. Tap **Pay Riya 250 rupees** there to hear a recorded Sarvam confirmation without a key, or [watch the 15-second Hindi price check](https://drive.google.com/file/d/1pmieyZtZaFaH5YAL1o-73eGncWG9b8pV/view).
 
 Built for the **Save More Money** track of the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon#tracks). This project revisits the checkout idea from an earlier VaaniPay simulator.
 
@@ -55,7 +55,7 @@ Start with an empty history and the default ₹3,500 weekly budget. Leave **Chec
 
 <p align="center">
   <img src="docs/gujarati-confirmation.png" width="36%" alt="Gujarati voice review shows ₹500 available, ₹250 to Riya Shah at riya@demo and ₹250 after payment.">
-  <img src="docs/gujarati-receipt.png" width="36%" alt="Gujarati UPI Lite demo receipt confirms one ₹250 payment and ₹250 left this week.">
+  <img src="docs/gujarati-receipt.png" width="36%" alt="Gujarati demo wallet receipt confirms one ₹250 payment and ₹250 left this week.">
 </p>
 
 ## Try the weekly budget
@@ -94,15 +94,17 @@ Use fictional details and never speak a PIN. For a preview without microphone ac
 
 **Profile → Wallet voice** lets you choose Friendly, Sarcastic or Calm and clear. Select **Read aloud** to hear a sample in your chosen language. Sarcastic is the default. The same budget and recipient checks apply to all three.
 
-Each time you tap **Pay by voice** or **Tap to speak** on the home screen, a button appears after two seconds asking **“Want to check what happens when you’re about to go over budget?”** Ignore it to continue by voice. It disappears before confirmation.
+**Try the over-budget warning.** Two seconds after you select **Tap to speak**, VaaniPay asks if you want to try going over budget. Ignore it to continue your payment. It disappears before confirmation.
 
-Tap the question to stop the mic and open the same checkout as **Wallet → Try going over budget**. The shoes cost ₹500 more than you have available. You’ll hear the warning in your chosen language and see **Payment blocked**. Tap **Change amount** to edit the price or pick another category. Opening the example leaves your balance and history unchanged.
+Tap the question and the microphone stops. VaaniPay plays a warning in your language for a purchase ₹500 above your remaining budget, then returns home. The example leaves your balance and history unchanged. For an editable price and category, use **Wallet → Try going over budget**.
 
 Each tap starts one request. You can also ask “How much can I spend?” or “How much have I spent?” The UPI Lite demo accepts ₹1 to ₹1,000 for Riya Shah, Aman Patel, Neha Rao or Papa. When **Check UPI request** is on, the spoken recipient and amount must match the selected contact, agreed price and requested amount.
 
-The [voice flow](voice-pay.mjs) sends short recordings to Saaras. Only the opening request includes recognition hints for the four fictional contacts. If the first request is silent or unclear, the app asks once more. VaaniPay [parses simple payment commands locally](spoken-order.mjs) and asks Sarvam 105B to interpret other requests. It checks the name and amount against the transcript.
+**If VaaniPay misses a word**, wait for the next tone and try again. You get up to three attempts to give a name and amount, then up to three attempts to confirm or change the amount. Say **“Cancel”** at either step to stop. After three unclear attempts, the session ends without a payment.
 
-VaaniPay finishes reading the details before listening for a separate [confirmation or cancellation phrase](lite-copy.mjs). An unclear reply, a changed checkout, leaving the tab or a confirmation received more than 30 seconds after readback stops the transfer. Speech recognition can make mistakes and cannot verify who spoke.
+The [voice flow](voice-pay.mjs) sends short recordings to Saaras. Only the opening request includes recognition hints for the four fictional contacts. VaaniPay [parses simple payment commands locally](spoken-order.mjs) and asks Sarvam 105B to interpret other requests. It checks the name and amount against the transcript.
+
+VaaniPay finishes reading the details before listening for a separate [confirmation or cancellation phrase](lite-copy.mjs). Only an explicit confirmation can complete the payment. Changing the checkout, leaving the tab or letting the five-minute review expire stops the transfer. Speech recognition can make mistakes and cannot verify who spoke.
 
 ## Try the recipient check
 
@@ -117,6 +119,13 @@ For a manual purchase, tap the confirmation button showing the amount. **Confirm
 **A match cannot establish that a real ID is safe.** VaaniPay cannot verify a bank beneficiary or query a fraud database. The [I4C suspect repository](https://cybercrime.gov.in/Webform/suspect_search_repository.aspx) opens separately for a manual lookup. VaaniPay does not send the entered ID to I4C.
 
 ## Check a purchase
+
+<p align="center">
+  <img src="docs/hindi.png" width="36%" alt="Hindi checkout blocks a ₹2,500 UPI request for ₹250 noodles, a difference of ₹2,250.">
+  <img src="docs/history.png" width="36%" alt="History shows ₹650 paid for groceries, ₹300 in declined extra charges and one over-budget attempt.">
+</p>
+
+The Hindi example shows a misplaced zero. The separate History example shows how VaaniPay counts a declined charge without adding it to spending.
 
 Enter whole rupees from ₹1 to ₹99,999. These examples use a fresh ₹8,000 wallet, ₹4,500 reserved for rent and the default weekly budget.
 
@@ -141,7 +150,7 @@ English · हिन्दी · ગુજરાતી · मराठी · ব
 | **Listen**, **Review purchase** and receipts | [Bulbul](voice.mjs) reads validated amounts, demo contact details and the payment outcome. The recorded demo uses Sarvam's latest TTS model. Voice-payment confirmations and receipts use Bulbul Flash to reduce the wait for new amounts. |
 | **Pay by voice** and **Ask Vaani → Speak** | [Saaras](hearing.mjs) transcribes the payment turns or a question of up to 25 seconds. You can edit a question before tapping **Check**. |
 | **Ask Vaani → Check** | [Sarvam 105B](advice.mjs) identifies purchases and spending questions. It also interprets [spoken payment orders](spoken-order.mjs). The app checks the amounts and confirmation phrase locally. |
-| **Ask Vaani → Compare answers** | [Token Factory](advice.mjs) runs Gemma 4 alongside 105B. Try the shoes example and compare the two readings of ₹3,000 and ₹3,300. |
+| **Ask Vaani → Compare answers** | [Token Factory](advice.mjs) provides a second reading alongside 105B. Try the shoes example and compare the two readings of ₹3,000 and ₹3,300. |
 | **Review purchase** in the assistant | [Sarvam Prism](advice.mjs) suggests a category from the submitted text or receipt merchant. Choose one yourself if the result is uncertain or conflicts with the interpreted purchase. |
 | **Expense note** | [Dictate](hearing.mjs) turns speech into editable text. The note follows the draft into checkout and is stored locally with the resulting history entry. |
 | **Scan receipt → Try sample receipt** | [Document AI](receipt.mjs) extracts Cedar Lane Market, 26 December 2026 and ₹650 from the [sample receipt](docs/sample-receipt.png). Extraction uses `en-IN`. Use a demo PNG or JPEG up to 2 MiB. A receipt never selects a recipient. |
@@ -175,7 +184,7 @@ Try a ₹250 purchase with ₹500 left this week. Ask “How much would I have l
 
 Use synthetic data only. The language setting, weekly limit and ledger stay in browser storage. CSV files are parsed in the browser. Only the week and aggregate paise are saved from an import. Voice checks can send budget amounts derived from that total to Sarvam. Keys stay on the server. Never enter real credentials, account information or private receipts.
 
-- Sarvam processes recordings, speech prompts, receipt images and generated summaries when you use those tools. **Check** sends the submitted question or note to 105B and Prism, and to Gemma 4 if you select comparison. Scanned merchant names also go to Prism.
+- Sarvam processes recordings, speech prompts, receipt images and generated summaries when you use those tools. **Check** sends the submitted question or note to 105B and Prism, and to Token Factory if you select comparison. Scanned merchant names also go to Prism.
 - The app checks the recipient field locally. Speech uses fictional contacts and excludes unrecognized IDs. The [server](samvaad.mjs) signs a single-use WebSocket URL for Voice Agents. The browser sends the selected language, simulated checkout figures, recipient check result, blocked status and microphone audio. Closing the dialog or hiding the tab stops the microphone.
 - **Ask Cowork** sends the language, aggregate amounts and preset tips. It excludes individual transactions, notes and recipient IDs. The dedicated [Cowork session](https://docs.sarvam.ai/managed-agents/features/sessions-and-history) retains previous turns and accepts one at a time. Use it for one demo user only. **Reset demo** clears local entries only.
 
