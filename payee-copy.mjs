@@ -1,14 +1,14 @@
 export const spokenNames = {
-  hi: ['रिया शाह', 'अमन पटेल', 'नेहा राव'],
-  gu: ['રિયા શાહ', 'અમન પટેલ', 'નેહા રાવ'],
-  mr: ['रिया शाह', 'अमन पटेल', 'नेहा राव'],
-  bn: ['রিয়া শাহ', 'অমন পটেল', 'নেহা রাও'],
-  ta: ['ரியா ஷா', 'அமன் படேல்', 'நேஹா ராவ்'],
-  te: ['రియా షా', 'అమన్ పటేల్', 'నేహా రావు'],
-  kn: ['ರಿಯಾ ಶಾ', 'ಅಮನ್ ಪಟೇಲ್', 'ನೇಹಾ ರಾವ್'],
-  ml: ['റിയ ഷാ', 'അമൻ പട്ടേൽ', 'നേഹ റാവു'],
-  pa: ['ਰੀਆ ਸ਼ਾਹ', 'ਅਮਨ ਪਟੇਲ', 'ਨੇਹਾ ਰਾਓ'],
-  od: ['ରିୟା ଶାହ', 'ଅମନ ପଟେଲ', 'ନେହା ରାଓ'],
+  hi: ['रिया शाह', 'अमन पटेल', 'नेहा राव', 'पापा'],
+  gu: ['રિયા શાહ', 'અમન પટેલ', 'નેહા રાવ', 'પાપા'],
+  mr: ['रिया शाह', 'अमन पटेल', 'नेहा राव', 'पापा'],
+  bn: ['রিয়া শাহ', 'অমন পটেল', 'নেহা রাও', 'পাপা'],
+  ta: ['ரியா ஷா', 'அமன் படேல்', 'நேஹா ராவ்', 'பாப்பா'],
+  te: ['రియా షా', 'అమన్ పటేల్', 'నేహా రావు', 'పాపా'],
+  kn: ['ರಿಯಾ ಶಾ', 'ಅಮನ್ ಪಟೇಲ್', 'ನೇಹಾ ರಾವ್', 'ಪಾಪಾ'],
+  ml: ['റിയ ഷാ', 'അമൻ പട്ടേൽ', 'നേഹ റാവു', 'പാപ്പാ'],
+  pa: ['ਰੀਆ ਸ਼ਾਹ', 'ਅਮਨ ਪਟੇਲ', 'ਨੇਹਾ ਰਾਓ', 'ਪਾਪਾ'],
+  od: ['ରିୟା ଶାହ', 'ଅମନ ପଟେଲ', 'ନେହା ରାଓ', 'ପାପା'],
 }
 
 export const payeeCopy = {
@@ -21,7 +21,7 @@ export const payeeCopy = {
     use: 'Use this ID', try: 'Try a lookalike', correct: 'Use contact ID',
     demo: 'Demo contacts only. No bank or fraud database check.', search: 'Check reported IDs on I4C',
     review: 'Confirm payment', pay: 'Confirm demo payment', to: 'To', expected: 'Expected ID',
-    confirmSpeech: (amount, name, address) => `You're about to pay ${amount} rupees to ${name}, UPI ID ${address}. Confirm this demo payment?`,
+    confirmSpeech: (amount, name, address) => `Confirm ${amount} rupee${amount === 1 ? '' : 's'} to ${name}, UPI ID ${address}?`,
     paidSpeech: (amount, name, left, lite = true) => `Demo payment of ${amount} ${amount === 1 ? 'rupee' : 'rupees'} to ${name}${lite ? ' via UPI Lite' : ''} complete. ${left} ${left === 1 ? 'rupee' : 'rupees'} left this week.`,
     blockedSpeech: (amount, name) => `Stop. The UPI ID does not match the demo contact ${name}. Payment of ${amount} rupees is blocked.`,
   },

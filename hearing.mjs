@@ -1,4 +1,8 @@
 import { languages } from './language.mjs'
+import { contacts } from './budget.mjs'
+
+// Supply only the fixed demo names, never a payment amount or an approval phrase.
+const names = [...new Set(contacts.flatMap(({name}) => [name, name.split(' ')[0]]))]
 
 export const maxAudioBytes = 10_000_000
 
@@ -26,7 +30,7 @@ function fail(status, message = errors[status]) {
 }
 
 export async function transcribe(bytes, mime, lang, mode, apiKey) {
-  if (typeof lang !== 'string' || !Object.hasOwn(languages, lang) || (mode !== 'purchase' && mode !== 'note')) {
+  if (typeof lang !== 'string' || !Object.hasOwn(languages, lang) || !['order','reply','purchase','note'].includes(mode)) {
     throw fail(400, 'Choose a supported language and recording type.')
   }
   if (!(bytes instanceof Uint8Array) || !bytes.byteLength) throw fail(400, 'Record some audio first.')
@@ -42,8 +46,10 @@ export async function transcribe(bytes, mime, lang, mode, apiKey) {
   const form = new FormData()
   form.set('file', new Blob([bytes], { type }), `recording.${formats[type]}`)
   form.set('language_code', note && lang === 'od' ? 'or-IN' : `${lang}-IN`)
-  form.set('mode', 'codemix')
+  // Preserve spoken English currency. Normalization can transcribe “two fifty rupees” as “$250”.
+  form.set('mode', !note && lang === 'en' ? 'verbatim' : 'codemix')
   if (!note) form.set('model', 'saaras:v4')
+  if (mode === 'order') form.set('keyterms', JSON.stringify(names))
 
   const signal = AbortSignal.timeout(30_000)
   let response

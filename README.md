@@ -8,7 +8,7 @@ When the price and recipient match, VaaniPay tells you how much you can spend th
 
 **[Open the public demo](https://vaanipay-sarvam.winners-0695.chatgpt.site/)** and tap **Pay Riya 250 rupees** to hear a prerecorded Sarvam confirmation. Try the weekly budget, tracker CSV, recipient check and sample receipt without a key. Custom speech and microphone input depend on browser support.
 
-The public demo uses local rules for questions and a fixed sample receipt. [Run the full app locally](#run-locally) with your own credentials to use the live Sarvam APIs, receipt uploads and private agents described below.
+The public demo and screenshots show the earlier interface. [Run the app locally](#run-locally) to try the language picker and one-tap voice checkout. Live Sarvam speech, receipt uploads and private agents require your own credentials.
 
 [Run locally](#run-locally) · [Try the Gujarati demo](#try-the-gujarati-demo) · [Use a tracker CSV](#use-a-tracker-csv) · [Pay by voice](#pay-by-voice) · [Sarvam features](#sarvam-features) · [Watch the 15-second Hindi price check](https://drive.google.com/file/d/1pmieyZtZaFaH5YAL1o-73eGncWG9b8pV/view)
 
@@ -40,12 +40,16 @@ SARVAM_API_KEY=your_key_here
 
 The server reads the file on each request. Environment variables take precedence. Keep the server on loopback. It has no user accounts or shared usage limits. Voice input requires microphone permission.
 
+## Change the language
+
+Tap the language beside your profile photo. A checkmark marks the current choice. Pick a language to change the screen and spoken prompts together. The browser remembers your choice. With a keyboard, use the arrow keys and Enter to choose, or Escape to close the list.
+
 ## Try the Gujarati demo
 
 Start with an empty history and the default ₹3,500 weekly budget. Leave **Check UPI request** off.
 
-1. Select **Shoes** at ₹3,000. Tap **Review purchase**, **Confirm demo payment**, then **Done**. After reserving ₹4,500 for rent, you have ₹500 left to spend.
-2. Switch to **ગુજરાતી**. Tap **બોલીને પેમેન્ટ કરો**, allow microphone access and wait for the tone. Say **“રિયાને 250 રૂપિયા મોકલો”** (send ₹250 to Riya).
+1. Open **Wallet → Check a purchase** and select **Shoes** at ₹3,000. Tap **Review purchase**, **Confirm ₹3,000**, then **Done**. After reserving ₹4,500 for rent, you have ₹500 left to spend.
+2. Choose **ગુજરાતી** in the header. Tap **બોલવા માટે ટૅપ કરો** and allow microphone access. After the tone, say **“રિયાને 250 રૂપિયા મોકલો”** (send ₹250 to Riya).
 3. Listen for ₹500 available this week, ₹250 after payment and the spelled-out ID `riya@demo`. VaaniPay asks **“રિયા શાહને 250 રૂપિયા મોકલું?”** (shall I send ₹250 to Riya Shah?).
 4. After the next tone, say **“પેમેન્ટ કન્ફર્મ”** to record the demo payment or **“રદ કરો”** to cancel. A successful payment leaves ₹4,750 in the wallet and ₹250 available this week.
 
@@ -60,15 +64,17 @@ Tap **Weekly budget** in the wallet to set a limit from ₹1 to ₹3,500. The ed
 
 For example, after buying the ₹3,000 shoes, lower the limit to ₹3,200. You still have ₹500 after rent, but only ₹200 left in the weekly budget. A ₹250 payment is now ₹50 over budget. It is blocked before confirmation.
 
-The spending counter resets every Monday at midnight in India. The balance and saved limit carry over. **History** shows a separate rolling seven-day recap. **History → Reset demo** clears the local entries and restores ₹8,000. It keeps your chosen weekly limit.
+The spending counter resets every Monday at midnight in India. The balance and saved limit carry over. **History → Payment checks** compares this week's spending with the same point last week. It also shows the total extra amount on declined requests, over-budget attempts and UPI ID warnings. These checks cover the demo history and do not measure real savings. The seven-day recap uses a separate rolling window.
+
+**History → Reset demo** clears the local entries and warning counts and restores ₹8,000. It keeps your chosen weekly limit, voice and any current tracker total.
 
 ## Use a tracker CSV
 
 Keep your expense tracker and use VaaniPay to check the next purchase. The web app exchanges files manually. It has no background access to your tracker.
 
-1. With an empty demo wallet history and a ₹3,500 limit, open **Tracker CSV → Try sample**. Check the two expenses totalling ₹2,850 and the excluded income. Tap **Use this total**.
-2. The weekly allowance drops to ₹650. The demo wallet still holds ₹8,000. **Pay by voice** and say “Pay Aman 300 rupees.” The review should show ₹350 left after payment. Confirm or cancel.
-3. Return to **Tracker CSV** to remove the total or download **Export demo payments**. Test imports in a sandbox ledger because these payments are fictional.
+1. With an empty demo wallet history and a ₹3,500 limit, open **Wallet → Tracker CSV → Try sample**. Check the two expenses totalling ₹2,850 and the excluded income. Tap **Use this total**.
+2. The weekly allowance drops to ₹650. The demo wallet still holds ₹8,000. Go to **Home → Tap to speak** and say “Pay Aman 300 rupees.” The review should show ₹350 left after payment. Confirm or cancel by voice.
+3. Return to **Wallet → Tracker CSV** to remove the total or download **Export demo payments**. Test imports in a sandbox ledger because these payments are fictional.
 
 For another tracker, choose a UTF-8 CSV with a header row, a date and an INR amount. The [importer](tracker-csv.mjs) accepts comma, tab and semicolon delimiters up to 2 MiB, 128 columns and 20,000 data rows. Check the selected columns and day/month order. ISO dates work directly. It uses the calendar date as written, Monday through today in India. Choose positive or negative expenses, or map a type column where Expense, Debit and DR count. A column named Currency must contain INR or ₹ for this week. Without that column the app assumes INR.
 
@@ -78,25 +84,35 @@ The [download](tracker.mjs) includes all confirmed demo payments with Date, Amou
 
 ## Pay by voice
 
-Tap **Pay by voice**. The microphone starts as soon as permission is granted. Speak after the tone. Use fictional details and never speak a PIN.
+Use fictional details and never speak a PIN. For a preview without microphone access, tap **Send ₹250 to Riya** on the home screen.
 
-1. Ask “How much can I spend?” or “How much have I spent?” You can also go straight to a transfer.
-2. Say “Pay Aman 300 rupees.” Check that the screen shows Aman Patel and `aman@demo`. From the initial ₹3,500 allowance, this would leave ₹3,200. The other demo contacts are Riya Shah and Neha Rao.
-3. Say **“I confirm this payment”** or **“Cancel”**. You can check a completed transfer in **History**.
+1. Select **Tap to speak** and allow microphone access if prompted. After the tone, say “Pay Aman 300 rupees.” The orange ring lights up as you speak.
+2. Listen for Aman Patel, `aman@demo` and ₹300. With the initial ₹3,500 allowance, you would have ₹3,200 left. The app mutes the microphone during this readback.
+3. After the second tone, say **“I confirm this payment”** or **“Cancel”**. VaaniPay reads the result aloud and returns home. Check **History** for completed payments.
 
-The UPI Lite demo draws from the same wallet. Each session allows up to three questions or commands and one payment attempt of ₹1 to ₹1,000. When **Check UPI request** is on, the spoken recipient and amount must match the selected contact, agreed price and requested amount.
+**Try correcting the amount.** With an empty history and no tracker total, set the weekly budget to ₹500. Say **“Pay Aman 600 rupees.”** When VaaniPay blocks it, wait for the tone and say **“Okay, make it 300.”** You’ll hear Aman Patel, ₹300 and ₹200 left. Wait for the next tone and confirm or cancel. Changing the amount always requires a fresh review. This also works before confirming an affordable transfer. A request with a fixed price can’t be changed by voice.
 
-The [voice flow](voice-pay.mjs) sends short recordings to Saaras. VaaniPay [parses simple payment commands locally](spoken-order.mjs) and asks Sarvam 105B to interpret other requests. It checks the name and amount against the transcript. VaaniPay reads back the details, then listens for a separate [confirmation or cancellation phrase](lite-copy.mjs). An unclear reply, a changed checkout, leaving the tab or a confirmation received more than 30 seconds after readback stops the transfer. Speech recognition can make mistakes and cannot verify who spoke.
+**Profile → Wallet voice** lets you choose Friendly, Sarcastic or Calm and clear. Select **Read aloud** to hear a sample in your chosen language. Sarcastic is the default. The same budget and recipient checks apply to all three.
+
+Each time you tap **Pay by voice** or **Tap to speak** on the home screen, a button appears after two seconds asking **“Want to check what happens when you’re about to go over budget?”** Ignore it to continue by voice. It disappears before confirmation.
+
+Tap the question to stop the mic and open the same checkout as **Wallet → Try going over budget**. The shoes cost ₹500 more than you have available. You’ll hear the warning in your chosen language and see **Payment blocked**. Tap **Change amount** to edit the price or pick another category. Opening the example leaves your balance and history unchanged.
+
+Each tap starts one request. You can also ask “How much can I spend?” or “How much have I spent?” The UPI Lite demo accepts ₹1 to ₹1,000 for Riya Shah, Aman Patel, Neha Rao or Papa. When **Check UPI request** is on, the spoken recipient and amount must match the selected contact, agreed price and requested amount.
+
+The [voice flow](voice-pay.mjs) sends short recordings to Saaras. Only the opening request includes recognition hints for the four fictional contacts. If the first request is silent or unclear, the app asks once more. VaaniPay [parses simple payment commands locally](spoken-order.mjs) and asks Sarvam 105B to interpret other requests. It checks the name and amount against the transcript.
+
+VaaniPay finishes reading the details before listening for a separate [confirmation or cancellation phrase](lite-copy.mjs). An unclear reply, a changed checkout, leaving the tab or a confirmation received more than 30 seconds after readback stops the transfer. Speech recognition can make mistakes and cannot verify who spoke.
 
 ## Try the recipient check
 
-Start with an empty history and the default weekly budget.
+Start with an empty history and the default weekly budget. Open **Wallet → Check a purchase**.
 
 1. Select **Shoes** at ₹3,000. Open **Check recipient**, choose **Try a lookalike**, then **Check recipient**. The ID `r1ya@demo` differs from Riya’s saved ID `riya@demo`, so payment is blocked.
 2. Reopen **Check recipient** and choose **Use contact ID**, then **Check recipient**. Tap **Review purchase** to hear the budget, recipient and ID. Choose **Cancel** to keep the full ₹8,000.
 3. Turn on **Check UPI request**. Tap **Listen** to hear the difference between ₹3,000 and ₹3,300. Decline it. The ₹300 extra appears separately from spending in **History**.
 
-Manual checkout requires a tap on **Confirm demo payment**. The app compares the requested ID with the selected fictional contact, ignoring letter case. It blocks unknown IDs, invalid formats and IDs belonging to other contacts.
+For a manual purchase, tap the confirmation button showing the amount. **Confirm by voice** is also available for eligible purchases up to ₹1,000. The app compares the requested ID with the selected fictional contact, ignoring letter case. It blocks unknown IDs, invalid formats and IDs belonging to other contacts.
 
 **A match cannot establish that a real ID is safe.** VaaniPay cannot verify a bank beneficiary or query a fraud database. The [I4C suspect repository](https://cybercrime.gov.in/Webform/suspect_search_repository.aspx) opens separately for a manual lookup. VaaniPay does not send the entered ID to I4C.
 

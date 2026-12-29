@@ -6,7 +6,8 @@ import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {parseEnv} from 'node:util'
 import {preview, items, summaryText, liteSpeech, paymentReceipt} from './budget.mjs'
-import {readOrder} from './spoken-order.mjs'
+import {languages} from './language.mjs'
+import {readOrder, readCorrection} from './spoken-order.mjs'
 import {synthesize, defaultModel, speechBody} from './voice.mjs'
 import {interpret, suggestCategory} from './advice.mjs'
 import {transcribe, maxAudioBytes} from './hearing.mjs'
@@ -23,8 +24,13 @@ const assets = new Map([
   ['/', 'text/html'], ['/style.css', 'text/css'], ['/icon.svg', 'image/svg+xml'],
   ['/docs/sample-receipt.png', 'image/png'],
   ['/wallet.webp', 'image/webp'],
+  ['/assets/purse.svg', 'image/svg+xml'],
+  ['/assets/people.webp', 'image/webp'], ['/assets/sound.webp', 'image/webp'],
+  ['/assets/figtree.woff2', 'font/woff2'], ['/assets/familjen-grotesk.woff2', 'font/woff2'],
+  ['/qr-sample.png', 'image/png'], ['/vendor/jsQR.js', 'text/javascript'],
+  ...Object.keys(languages).map(lang => ['/assets/rent-' + lang + '.mp3', 'audio/mpeg']),
   ...items.map(item => ['/categories/' + item + '.png', 'image/png']),
-  ...['app','budget','language','payee-copy','tools-copy','assistant','call','voice-pay','lite-copy','listen-turn','tracker','tracker-csv','tracker-copy'].map(name => ['/' + name + '.mjs', 'text/javascript'])
+  ...['app','home','home-copy','qr','budget','language','payee-copy','tools-copy','assistant','call','voice-pay','lite-copy','listen-turn','tracker','tracker-csv','tracker-copy'].map(name => ['/' + name + '.mjs', 'text/javascript'])
 ])
 const routes = new Set(['/voice','/ask','/translate','/receipt','/hear','/call','/dub','/cowork','/order'])
 const clips = new Map()
@@ -50,7 +56,7 @@ async function storeHindi(file, audio) {
   for (const old of files.sort((a,b) => b.time - a.time).slice(96)) await unlink(old.path)
 }
 
-async function loadClip(id, speech, lang, key, model, overBudget) {
+async function loadClip(id, speech, lang, key, model, delivery) {
   const file = lang === 'hi' && join(hindiDir, id + '.wav')
   if (file) {
     const audio = await readFile(file).catch(() => null)
@@ -59,22 +65,22 @@ async function loadClip(id, speech, lang, key, model, overBudget) {
       return {audio, model}
   }
   try {
-    const {audio} = await synthesize(speech, key, model, lang, {overBudget})
+    const {audio} = await synthesize(speech, key, model, lang, delivery)
     if (file) await storeHindi(file, audio).catch(() => {})
     return {audio, model}
   } catch (e) {
     if (e.status !== 422 || model === defaultModel) throw e
-    return speak(speech, lang, key, defaultModel, overBudget)
+    return speak(speech, lang, key, defaultModel, delivery)
   }
 }
 
-function speak(speech, lang, key, model, overBudget) {
+function speak(speech, lang, key, model, delivery) {
   if (!key) throw Object.assign(new Error('Add SARVAM_API_KEY to the local .env file, then try again.'), {status: 503})
-  const id = createHash('sha256').update(speechBody(speech, model, lang, overBudget)).digest('hex')
+  const id = createHash('sha256').update(speechBody(speech, model, lang, delivery)).digest('hex')
   // Share a pending synthesis when two playback requests arrive together.
   if (!clips.has(id)) {
     if (clips.size >= 32) clips.delete(clips.keys().next().value)
-    const clip = loadClip(id, speech, lang, key, model, overBudget)
+    const clip = loadClip(id, speech, lang, key, model, delivery)
     clips.set(id, clip)
     clip.catch(() => { if (clips.get(id) === clip) clips.delete(id) })
   }
@@ -86,7 +92,7 @@ export async function handleRequest(req, res) {
   const json = data => res.writeHead(200, {'Content-Type':'application/json'}).end(JSON.stringify(data))
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('X-Content-Type-Options', 'nosniff')
-  res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' wss://*.sarvam.ai wss://sarvam.ai; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+  res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' wss://*.sarvam.ai wss://sarvam.ai; img-src 'self' blob:; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
   if (req.headers.host !== `${host}:${port}`) return fail(403, 'Use the local VaaniPay address.')
   try {
     if (req.method === 'GET' && assets.has(req.url)) {
@@ -114,7 +120,10 @@ export async function handleRequest(req, res) {
     const env = await config()
     const key = env.SARVAM_API_KEY
     if (req.url === '/hear') {
-      return json(await transcribe(bytes, mime, req.headers['x-language'], req.headers['x-mode'], key))
+      const mode = req.headers['x-mode']
+      const heard = await transcribe(bytes, mime, req.headers['x-language'], mode, key)
+      if (mode === 'reply') heard.correction = readCorrection(heard.text)
+      return json(heard)
     }
     if (req.url === '/receipt') {
       const draft = await readReceipt(bytes, mime, key)
@@ -145,10 +154,13 @@ export async function handleRequest(req, res) {
       return res.writeHead(200, {'Content-Type':'audio/wav'}).end(audio)
     }
     if (req.url === '/translate') return json(await translateBudget(data, key))
+    const {personality = 'sarcastic'} = data
+    if (!['sarcastic', 'friendly', 'calm'].includes(personality)) return fail(400, 'Invalid wallet voice.')
     let speech, overBudget = false
     try {
       if (data.lite === true) {
         speech = liteSpeech(data)
+        if (data.stage === 'voiceSample') overBudget = true
         if (data.stage === 'blocked') overBudget = preview(data).left < 0
       } else if (data.stage === 'paid' && !data.confirm) {
         speech = paymentReceipt(data)
@@ -163,10 +175,11 @@ export async function handleRequest(req, res) {
     } catch {
       return fail(400, 'Invalid purchase')
     }
-    const fastReadback = data.lite === true && (data.stage === 'check' || data.stage === 'paid'
+    const fastReadback = data.lite === true && (data.stage === 'check' || data.stage === 'sample' || data.stage === 'paid'
       || (data.stage === 'cancelled' && data.lang === 'en'))
     const selected = fastReadback ? defaultModel : env.SARVAM_TTS_MODEL || defaultModel
-    const {audio, model} = await speak(speech, data.lang, key, selected, overBudget)
+    const delivery = {overBudget, personality, check:data.lite === true && data.stage === 'check'}
+    const {audio, model} = await speak(speech, data.lang, key, selected, delivery)
     res.writeHead(200, {'Content-Type':'audio/wav', 'X-Voice-Model':model === defaultModel ? defaultModel : 'Sarvam AI'}).end(audio)
   } catch (e) {
     if (res.destroyed) return

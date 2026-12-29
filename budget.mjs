@@ -1,6 +1,7 @@
 import {languages, narration} from './language.mjs'
 import {payeeCopy, spokenNames} from './payee-copy.mjs'
-import {liteCopy, cancelPhrases, confirmPhrases} from './lite-copy.mjs'
+import {liteCopy, cancelPhrases, confirmPhrases, shortCheck} from './lite-copy.mjs'
+import {homeCopy} from './home-copy.mjs'
 
 export const wallet = 8000
 export const rent = 4500
@@ -12,10 +13,11 @@ export const prices = [3000, 650, 320, 850, 2400, 1200]
 export const contacts = [
   {name:'Riya Shah', id:'riya@demo'},
   {name:'Aman Patel', id:'aman@demo'},
-  {name:'Neha Rao', id:'neha@demo'}
+  {name:'Neha Rao', id:'neha@demo'},
+  {name:'Papa', id:'papa@demo'}
 ]
 // A final Latin A can merge with "at" in Gujarati speech.
-const guLetters = {r:'આર', i:'આઈ', y:'વાય', a:'એ', m:'એમ', n:'એન', e:'ઈ', h:'એચ'}
+const guLetters = {r:'આર', i:'આઈ', y:'વાય', a:'એ', m:'એમ', n:'એન', e:'ઈ', h:'એચ', p:'પી'}
 
 // Only exact demo contact matches can pass. Similarity is a warning, never proof of fraud.
 export function checkRecipient(payee, upi) {
@@ -64,6 +66,25 @@ export function available(data) {
   return Math.max(0, remainingBudget(data))
 }
 
+export function dailyPace(left, now = Date.now()) {
+  const days = Math.ceil((weekStart(now) + weekMs - now) / (weekMs / 7))
+  return Math.floor(left / days)
+}
+
+function warningLine({lang, personality}) {
+  if (personality === 'friendly') return homeCopy[lang].friendlyAlert
+  if (personality === 'calm') return homeCopy[lang].calmAlert
+  return liteCopy[lang].rentWarning
+}
+
+function spokenAddress(lang, payee) {
+  // Spelling avoids reading "riya" and "ria" the same way.
+  const [user, handle] = contacts[payee].id.split('@')
+  return lang === 'gu'
+    ? [...user].map(c => guLetters[c] ?? c.toUpperCase()).join(', ') + ', ઍટ ડેમો'
+    : user.toUpperCase().split('').join(' ') + ' at ' + handle
+}
+
 export function preview(data) {
   const {price, cost, balance, category, lang, payee, upi, lite = false} = data
   if (!validAmount(price) || !validAmount(cost)
@@ -87,24 +108,21 @@ export function preview(data) {
     if (left < 0) speech = copy.overSpeech(before, cost, -left) + (difference ? ' ' + speech : '')
     else if (!difference) speech = languages[lang].price + ' ₹' + price + '. ' + copy.weekSpeech(before, left)
   } else if (left < 0 && !mismatch && !overLimit) {
-    const short = -left
-    if (lang === 'hi') speech = difference
-      ? `${short === 1 ? 'एक रुपया' : short + ' रुपये'} बजट से ऊपर! किराया कौन देगा?! ` + speech
-      : speech + ' किराया कौन देगा?!'
-    else if (lang === 'en') speech = difference
-      ? `That's ${short} ${short === 1 ? 'rupee' : 'rupees'} over budget! Who's paying the rent? ` + speech
-      : speech + " Who's paying the rent?!"
-    else if (difference) speech = `${languages[lang].over} ${short}! ` + speech
+    if (difference) {
+      const short = -left
+      let warning = `${languages[lang].over} ${short}!`
+      if (lang === 'hi') warning = `${short === 1 ? 'एक रुपया' : short + ' रुपये'} बजट से ऊपर!`
+      if (lang === 'en') warning = `That's ${short} ${short === 1 ? 'rupee' : 'rupees'} over budget!`
+      speech = warning + ' ' + speech
+    }
+    speech += ' ' + warningLine(data)
   }
   if (mismatch) speech = payeeCopy[lang].blockedSpeech(cost, contacts[payee].name) + (difference ? ' ' + speech : '')
   let confirmation = null
   if (!blocked && recipient === 'matched') {
-    // Spelling avoids reading "riya" and "ria" the same way.
-    const [user, handle] = contacts[payee].id.split('@')
-    const address = lang === 'gu'
-      ? [...user].map(c => guLetters[c] ?? c.toUpperCase()).join(', ') + ', ઍટ ડેમો'
-      : user.toUpperCase().split('').join(' ') + ' at ' + handle
-    confirmation = liteCopy[lang].weekSpeech(before, left) + ' ' +
+    const address = spokenAddress(lang, payee)
+    const copy = liteCopy[lang]
+    confirmation = copy.pending + '. ' + copy.weekSpeech(before, left) + ' ' +
       payeeCopy[lang].confirmSpeech(cost, spokenNames[lang]?.[payee] ?? contacts[payee].name, address)
   }
   return {before, left, weekly, speech, difference, blocked, recipient, confirmation}
@@ -138,9 +156,10 @@ export function liteOrder({intent, amount, category, payee}, checkout) {
   if (checkRecipient(checkout.payee, checkout.upi) !== 'matched' || (comparing && payee !== checkout.payee))
     return {stage:'conflict'}
   if (comparing && (!price || !cost || amount !== price || amount !== cost)) return {stage:'amountConflict'}
-  const data = {lite:true, price:amount, cost:amount, payee, upi:contacts[payee].id,
+  const data = {lite:true, price:amount, cost:amount, payee, upi:contacts[payee].id, personality:checkout.personality,
     category:comparing ? checkout.category : category, balance, weekLimit, weekSpent, trackerSpent, lang}
-  return {...data, stage:preview(data).blocked ? 'blocked' : 'check'}
+  const {blocked, before} = preview(data)
+  return {...data, canRevise:!comparing && before > 0, stage:blocked ? 'blocked' : 'check'}
 }
 
 export function liteReply(text, lang) {
@@ -154,16 +173,37 @@ export function liteSpeech(data) {
   if (typeof lang !== 'string' || !Object.hasOwn(liteCopy, lang) || data.lite !== true)
     throw new RangeError('Invalid voice session')
   const copy = liteCopy[lang]
+  if (stage === 'voiceSample') return warningLine(data)
   if (['ready','invalid','cancelled','unclear','failed'].includes(stage)) return copy[stage]
   if (stage === 'conflict') return payeeCopy[lang].stop
   if (stage === 'amountConflict') return languages[lang].blocked + '. ' + languages[lang].compare + '.'
   if (stage === 'paid') return paymentReceipt(data)
   const result = preview(data)
-  if (stage === 'blocked' && result.blocked)
-    return result.weekly && data.cost <= liteLimit ? result.speech : languages[lang].blocked + '. ' + result.speech
+  if (stage === 'blocked' && result.blocked) {
+    const warning = result.weekly && data.cost <= liteLimit ? result.speech : languages[lang].blocked + '. ' + result.speech
+    if (data.canRevise !== true || result.recipient !== 'matched' || result.difference || !result.before) return warning
+    return warning + ' ' + copy.retryAmount
+  }
   if (!result.confirmation) throw new RangeError('Blocked payment')
-  if (stage === 'check') return result.confirmation + ' ' + copy.prompt
+  if (stage === 'sample') return result.confirmation
+  if (stage === 'check') {
+    const name = spokenNames[lang]?.[data.payee] ?? contacts[data.payee].name
+    return shortCheck(lang, result.before, result.left, name, spokenAddress(lang, data.payee), data.cost)
+  }
   throw new RangeError('Unknown voice prompt')
+}
+
+export function paymentChecks(entries, blockedTransfers, now = Date.now()) {
+  let excess = 0, budgetBlocks = blockedTransfers, idFlags = 0
+  for (const entry of entries) {
+    if (entry.at > now || entry.status === 'paid') continue
+    if (entry.status === 'declined') {
+      excess += Math.max(0, entry.cost - entry.price)
+      if (entry.idWarning === true) idFlags++
+    }
+    if (entry.overBudget === true) budgetBlocks++
+  }
+  return {excess, budgetBlocks, idFlags, current:spentThisWeek(entries, now), previous:spentThisWeek(entries, now - weekMs)}
 }
 
 export function recap(entries, now = Date.now()) {

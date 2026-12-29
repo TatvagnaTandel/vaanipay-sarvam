@@ -17,19 +17,23 @@ const speakers = {
 
 export const defaultModel = 'bulbul:v4-flash'
 
-export function speechBody(text, model, lang, overBudget) {
+export function speechBody(text, model, lang, {overBudget, personality = 'sarcastic', check} = {}) {
   // Keep the hard K in the spoken command without changing the displayed prompt.
   if (lang === 'en') text = text.replace('“Cancel”', '“Can-sel”')
+  const angry = overBudget && personality === 'sarcastic'
+  const speaker = angry ? 'aditya_hi_conversational' : personality === 'friendly' ? 'mohit_hi_conversational'
+    : personality === 'calm' ? speakers.hi : speakers[lang] ?? speakers.hi
   return JSON.stringify({
-    text: overBudget && model !== defaultModel ? '<angry>' + text : text,
+    text: angry && model !== defaultModel ? '<angry>' + text : text,
     model,
     language_code: lang + '-IN',
-    speaker: overBudget ? 'aditya_hi_conversational' : speakers[lang] ?? speakers.hi,
+    speaker,
+    pace: personality === 'calm' ? 0.9 : check ? 1.14 : undefined,
     output_audio_codec: 'wav',
   })
 }
 
-export async function synthesize(text, apiKey, model = defaultModel, lang = 'hi', {signal: abortSignal, overBudget = false} = {}) {
+export async function synthesize(text, apiKey, model = defaultModel, lang = 'hi', {signal: abortSignal, ...delivery} = {}) {
   const timeout = AbortSignal.timeout(90_000)
   const signal = abortSignal ? AbortSignal.any([timeout, abortSignal]) : timeout
   let response
@@ -41,7 +45,7 @@ export async function synthesize(text, apiKey, model = defaultModel, lang = 'hi'
         'Content-Type': 'application/json',
         'api-subscription-key': apiKey,
       },
-      body: speechBody(text, model, lang, overBudget),
+      body: speechBody(text, model, lang, delivery),
       signal,
     })
   } catch {

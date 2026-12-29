@@ -42,14 +42,14 @@ test('recipient labels and spoken prompts cover every checkout language', () => 
   }
 })
 
-test('spoken demo payment matches the Gujarati reel and the existing English question', () => {
+test('spoken demo payment matches the Gujarati reel and the shorter English question', () => {
   const address = 'R I Y A at demo'
   assert.equal(payeeCopy.gu.confirmSpeech(250, 'રિયા શાહ', address),
     'આ ડેમો પેમેન્ટ છે. યુ પી આઈ આઈડી R I Y A at demo છે. રિયા શાહને 250 રૂપિયા મોકલું?')
   assert.equal(payeeCopy.gu.paidSpeech(250, 'રિયા શાહ', 250),
     'રિયા શાહને યુ પી આઈ લાઇટ દ્વારા 250 રૂપિયાનું ડેમો પેમેન્ટ થઈ ગયું. આ અઠવાડિયે 250 રૂપિયા બાકી છે.')
   assert.equal(payeeCopy.en.confirmSpeech(250, 'Riya Shah', address),
-    "You're about to pay 250 rupees to Riya Shah, UPI ID R I Y A at demo. Confirm this demo payment?")
+    "Confirm 250 rupees to Riya Shah, UPI ID R I Y A at demo?")
   assert.equal(payeeCopy.en.paidSpeech(1, 'Riya Shah', 1),
     'Demo payment of 1 rupee to Riya Shah via UPI Lite complete. 1 rupee left this week.')
 })

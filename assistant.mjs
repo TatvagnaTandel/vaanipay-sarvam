@@ -1,21 +1,63 @@
-import {available, checkRecipient, preview, recap, rent, summaryText} from './budget.mjs'
+import {available, checkRecipient, dailyPace, items, preview, prices, recap, rent, spentThisWeek, summaryText, weekMs} from './budget.mjs'
 import {languages} from './language.mjs'
 import {toolsCopy} from './tools-copy.mjs'
 import {liteCopy} from './lite-copy.mjs'
 import {startCall} from './call.mjs'
+
+const insightKeys = ['mostSpent', 'todayBudget', 'weekTrend', 'skipPurchase', 'shoesBudget']
+const questionKey = text => text.toLowerCase().replace(/[?？]+$/u, '').trimEnd()
+
+export function insightText(key, data, entries, money, now = Date.now()) {
+  const {lang} = data
+  const t = languages[lang], copy = toolsCopy[lang], lite = liteCopy[lang]
+  switch (key) {
+    case 'mostSpent': {
+      const {categories} = recap(entries, now)
+      const most = Math.max(...categories)
+      const leaders = categories.flatMap((total, i) => most && total === most ? [t.categories[i] ?? lite.transfer] : [])
+      return [t.demo, copy.recap, leaders.join(', ') || copy.paidTotal, money(most)].join(' · ')
+    }
+    case 'todayBudget': {
+      const left = available(data)
+      return lite.weekLeft + ' ' + money(left) + ' · ' + copy.dailyPace + ' ' + money(dailyPace(left, now))
+    }
+    case 'weekTrend': {
+      const current = spentThisWeek(entries, now)
+      const previous = spentThisWeek(entries, now - weekMs)
+      const change = current - previous
+      return [t.demo, copy.paidTotal, copy.currentWeek + ' ' + money(current), copy.previousWeek + ' ' + money(previous),
+        copy.weekChange + ' ' + (change ? (change < 0 ? '−' : '+') : '') + money(Math.abs(change))].join(' · ')
+    }
+    case 'skipPurchase': {
+      if (!data.price) return t.invalid
+      const blocked = data.cost && preview(data).blocked
+      return [t.price + ' ' + money(data.price), copy.ifSkip + ' ' + money(available(data)), blocked && t.blocked]
+        .filter(Boolean).join(' · ')
+    }
+    case 'shoesBudget': {
+      const category = items.indexOf('shoes')
+      const price = prices[category]
+      const left = available(data) - price
+      const outcome = left < 0 ? t.over + ' ' + money(-left) : copy.fitsBudget + ' · ' + lite.after + ' ' + money(left)
+      return t.categories[category] + ' ' + money(price) + ' · ' + outcome
+    }
+  }
+}
 
 export async function post(path, data, signal, headers = {}) {
   const binary = data instanceof Blob
   const response = await fetch(path, {method:'POST', signal,
     headers:{'Content-Type':binary ? data.type : 'application/json', ...headers},
     body:binary ? data : JSON.stringify(data)})
-  if (!response.ok) throw new Error(await response.text())
+  if (!response.ok) throw Object.assign(new Error(await response.text()), {status:response.status})
   return path === '/dub' || path === '/voice' ? response.blob() : response.json()
 }
 
 export function initAssistant({$, money, amount, stopVoice, play, state, apply}) {
   const dialog = $('assistant')
   const prompt = $('prompt')
+  const insights = $('insights')
+  const insightResult = $('insightResult')
   let t, copy, mode, pending, microphone, answer, recorder, timer, callEnabled = false
   let week, dub, dubUrl, cowork
 
@@ -33,6 +75,7 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
   function clearAnswer() {
     stopVoice()
     status()
+    insightResult.textContent = ''
     answer = null
     $('backToInput').hidden = $('answer').hidden = true
     $('scanForm').hidden = mode !== 'scan'
@@ -115,6 +158,20 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
     $('closeAssistant').setAttribute('aria-label', t.cancel)
     $('backToInput').setAttribute('aria-label', copy[id])
     $('examples').hidden = id !== 'ask'
+    $('insightHint').hidden = insights.hidden = id !== 'ask'
+    insightResult.hidden = id !== 'ask'
+    if (id === 'ask') {
+      insights.replaceChildren(...insightKeys.map(key => {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.textContent = copy[key]
+        button.onclick = () => {
+          clearAnswer()
+          showInsight(key, state())
+        }
+        return button
+      }))
+    }
     $('image').value = ''
     $('fileName').textContent = ''
     $('upload').hidden = true
@@ -141,10 +198,17 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
     $('sendQuestion').disabled = !prompt.value.trim()
   }
   $('compareModels').onchange = clearAnswer
-  for (const button of $('examples').children) button.onclick = () => {
-    prompt.value = button.textContent
-    prompt.oninput()
-    prompt.focus()
+  for (const button of $('examples').children) {
+    button.hidden = ['cheaper', 'spending'].includes(button.dataset.tool)
+    button.onclick = () => {
+      prompt.value = button.textContent
+      prompt.oninput()
+      prompt.focus()
+    }
+  }
+
+  function showInsight(key, {data, entries, corrupt}) {
+    insightResult.textContent = corrupt ? t.storageError : insightText(key, data, entries, money)
   }
 
   $('record').onclick = () => {
@@ -223,6 +287,8 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
     if (corrupt) return status(t.storageError)
     const text = prompt.value.trim()
     if (!text || text.length > 600) return status(copy.unavailable)
+    const key = mode === 'ask' && insightKeys.find(key => questionKey(text) === questionKey(copy[key]))
+    if (key) return showInsight(key, {data, entries})
     const compare = $('compareModels').checked
     run(async signal => {
       const {reading, category, second} = await post('/ask', {text,compare}, signal)

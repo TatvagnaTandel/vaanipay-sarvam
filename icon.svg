@@ -1,4 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
-  <rect width="40" height="40" rx="13" fill="#5536e7"/>
-  <path d="M8 16v6m6-9v14m6-6v10m6-18v13m6-17v9" stroke="white" stroke-width="3.5" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <rect width="100" height="100" rx="25" fill="#053d2d"/>
+  <g transform="translate(5 2) scale(.75) rotate(-5 60 70)" fill="#053d2d" stroke-linecap="round" stroke-linejoin="round">
+    <g fill="#fff7e6">
+      <circle cx="40" cy="29" r="14.7"/>
+      <circle cx="80" cy="29" r="14.7"/>
+    </g>
+    <circle cx="47" cy="31" r="6.5"/>
+    <circle cx="87" cy="31" r="6.5"/>
+    <path d="M26 27L54 24M66 27L94 24" stroke="#053d2d" stroke-width="3.6"/>
+    <path d="M71 11Q81 2 91 9" fill="none" stroke="#fff7e6" stroke-width="3"/>
+    <path d="M18 65C0 92 -4 115 32 115Q60 118 90 115C124 114 120 92 102 65Z" fill="#d5fb32"/>
+    <defs><path id="clasp" d="M16 71C11 47 33 51 88 46Q109 44 105 57C100 85 39 50 16 71Z"/></defs>
+    <use href="#clasp" stroke="#053d2d" stroke-width="14"/>
+    <use href="#clasp" stroke="#fff7e6" stroke-width="6.5"/>
+  </g>
 </svg>
