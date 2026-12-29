@@ -115,7 +115,7 @@ test('local VaaniPay routes gate confirmation and keep vendor calls server-side'
   assert.doesNotMatch(spoken(), /r1ya/)
 
   assert.equal((await send(port, '/')).status, 200)
-  for (const asset of ['home', 'home-copy', 'qr', 'tracker', 'tracker-csv', 'tracker-copy'])
+  for (const asset of ['start', 'home', 'home-copy', 'qr', 'tracker', 'tracker-csv', 'tracker-copy'])
     assert.equal((await send(port, '/' + asset + '.mjs')).headers['content-type'], 'text/javascript')
   for (const [path, mime] of [['/assets/figtree.woff2','font/woff2'], ['/assets/familjen-grotesk.woff2','font/woff2'],
     ['/icon.svg','image/svg+xml'], ['/assets/purse.svg','image/svg+xml'],
@@ -144,6 +144,8 @@ test('local VaaniPay routes gate confirmation and keep vendor calls server-side'
   const lite = {...purchase, ...contact, lite:true, category:null, price:250, cost:250, stage:'check'}
   assert.equal((await voice(lite)).status, 200)
   assert.match(spoken(), /250 rupees to Riya Shah.*After the tone, say “I confirm this payment”/)
+  assert.equal((await voice({...lite, canRevise:true})).status, 200)
+  assert.match(spoken(), /250 rupees to Riya Shah.*or cancel\. To change the amount, say a new one, like fifty rupees\.$/)
   assert.equal((await voice({...lite, stage:'paid'})).status, 200)
   assert.match(spoken(), /via UPI Lite.*3250 rupees left this week/)
   const weekly = {...lite, balance:5000, weekSpent:3000, weekLimit:3500, lang:'gu'}
@@ -184,7 +186,11 @@ test('local VaaniPay routes gate confirmation and keep vendor calls server-side'
   assert.equal((await voice({...short, balance:4750, stage:'check'})).status, 200)
   assert.equal(speechRequest().model, 'bulbul:v4-flash')
   assert.doesNotMatch(spoken(), /<angry>/)
-  assert.match(spoken(), /or “Can-sel”\.$/)
+  assert.match(spoken(), /or cancel\.$/)
+  for (const stage of ['retryConfirm', 'retryAmount']) {
+    assert.equal((await voice({lang:'en', lite:true, stage})).status, 200)
+    assert.match(spoken(), /or cancel\.$/)
+  }
   assert.equal((await voice({lang:'en', lite:true, stage:'cancelled'})).status, 200)
   assert.equal(speechRequest().model, 'bulbul:v4-flash')
   assert.equal(spoken(), 'Cancelled. Nothing was paid.')

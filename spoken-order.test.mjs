@@ -12,6 +12,7 @@ test('reads one replacement amount in the supported checkout languages', () => {
   for (const [text, amount = 300] of [
     ['Okay, make it ₹300'], ['make it three hundred'], ['change it to 300 rupees'],
     ['300'], ['set the amount to Rs.300.'], ['make it three HUNDREDRupees!'],
+    ['50rs', 50], ['50 rupees', 50], ['Fifty rupees.', 50],
     ['इसे तीन सौ रुपये कर दो।'], ['रकम बदलें ३००'],
     ['આને ત્રણસો રૂપિયા કરી દો.'], ['રકમ બદલો, ૩૦૦'],
     ['रक्कम बदला ३०० रुपये'], ['টাকার পরিমাণ বদলান ৩০০ টাকা।'],

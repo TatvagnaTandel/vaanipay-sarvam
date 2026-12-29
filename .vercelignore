@@ -1,0 +1,17 @@
+.env*
+.git/
+.vercel/
+.DS_Store
+node_modules/
+output/
+android/
+samples/
+qa/
+*.test.mjs
+docs/*
+!docs/sample-receipt.png
+runners.svg
+README.md
+HACKATHON.md
+CHECKPOINT.md
+PLAN.md

@@ -1,6 +1,8 @@
 # VaaniPay
 
-**“Send ₹250 to Riya.”** VaaniPay reads back **Riya Shah**, `riya@demo` and **₹250**. If you hear the wrong amount, say “Make it 200.” If you hear the wrong name, say “Cancel.” The wallet waits for a separate confirmation before recording a payment.
+[Try VaaniPay](https://vaanipay-sarvam.vercel.app/) · [Watch the captioned demo](https://vaanipay-sarvam.vercel.app/demo)
+
+**“Send ₹250 to Riya.”** VaaniPay reads back **Riya Shah**, `riya@demo` and **₹250**. If you meant ₹50, say “Fifty rupees” after the tone. VaaniPay reads back the new amount and waits for a separate confirmation. If you hear the wrong name, say “Cancel.”
 
 Built for Gen Z users, VaaniPay helps you catch a wrong recipient or amount before you pay. It also shows what the purchase would leave in your weekly budget. Voice checkout works in 11 languages.
 
@@ -14,7 +16,7 @@ Built for Gen Z users, VaaniPay helps you catch a wrong recipient or amount befo
 
 [Run locally](#run-locally) · [Pay by voice](#pay-by-voice) · [Gujarati walkthrough](#try-the-gujarati-demo) · [Ask Vaani](#ask-vaani-and-expense-notes) · [Sarvam features](#sarvam-features) · [Tests](#tests)
 
-[Watch the 15-second Hindi price check](https://drive.google.com/file/d/1pmieyZtZaFaH5YAL1o-73eGncWG9b8pV/view) or try the [earlier public demo](https://vaanipay-sarvam.winners-0695.chatgpt.site/). In the public demo, tap **Pay Riya 250 rupees** to hear a recorded confirmation. Run the current version locally for the screens shown here.
+The [demo video](demo/demo.mp4) shows how to correct an extra zero on a ₹50 chai, spot a lookalike UPI ID and hear a weekly budget warning in Hindi. It uses scripted speech and shortens the waits. [English captions](demo/demo.vtt) · [15-second Hindi price check](https://drive.google.com/file/d/1pmieyZtZaFaH5YAL1o-73eGncWG9b8pV/view)
 
 Built for the **Save More Money** track of the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon#tracks). This project revisits the checkout idea from an earlier VaaniPay simulator.
 
@@ -47,7 +49,7 @@ One tap starts each new order. After that, the payment flow uses voice. Wait for
 
 | If you hear… | What to do |
 | --- | --- |
-| The wrong amount | Say **“Make it 200.”** Listen to the revised details and confirm or cancel after the next tone. You cannot change a fixed price by voice. |
+| The wrong amount | Say the new amount, such as **“Fifty rupees.”** Listen to the revised details and confirm or cancel after the next tone. You cannot change a fixed price by voice. |
 | The wrong recipient | Say **“Cancel.”** Start a new order with the full name and amount. A request to swap recipients cannot approve the payment. |
 | A request to try again | Repeat the full order or your reply. You get up to three attempts at each step. If all three attempts are unclear, the session ends without payment. |
 | A budget warning | With a ₹500 limit, try **“Pay Aman 600 rupees.”** After the warning and tone, say **“Okay, make it 300.”** Check Aman Patel, ₹300 and ₹200 left before confirming. |

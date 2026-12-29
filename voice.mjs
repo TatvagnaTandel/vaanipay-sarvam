@@ -18,8 +18,8 @@ const speakers = {
 export const defaultModel = 'bulbul:v4-flash'
 
 export function speechBody(text, model, lang, {overBudget, personality = 'sarcastic', check} = {}) {
-  // Keep the hard K in the spoken command without changing the displayed prompt.
-  if (lang === 'en') text = text.replace('“Cancel”', '“Can-sel”')
+  // Read the command as part of the sentence, keeping the quoted label in the UI.
+  if (lang === 'en') text = text.replace('“Cancel”', 'cancel')
   const angry = overBudget && personality === 'sarcastic'
   const speaker = angry ? 'aditya_hi_conversational' : personality === 'friendly' ? 'mohit_hi_conversational'
     : personality === 'calm' ? speakers.hi : speakers[lang] ?? speakers.hi

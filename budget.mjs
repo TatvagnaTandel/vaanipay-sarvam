@@ -195,7 +195,9 @@ export function liteSpeech(data) {
   if (stage === 'sample') return result.confirmation
   if (stage === 'check') {
     const name = spokenNames[lang]?.[data.payee] ?? contacts[data.payee].name
-    return shortCheck(lang, result.before, result.left, name, spokenAddress(lang, data.payee), data.cost)
+    const check = shortCheck(lang, result.before, result.left, name, spokenAddress(lang, data.payee), data.cost)
+    if (data.canRevise !== true) return check
+    return check + ' ' + (data.cost > 50 ? copy.editExample : copy.editHint)
   }
   throw new RangeError('Unknown voice prompt')
 }

@@ -1,0 +1,140 @@
+{
+  "version": 2,
+  "builds": [
+    {
+      "src": "server.mjs",
+      "use": "@vercel/node",
+      "config": {
+        "includeFiles": [
+          "index.html",
+          "style.css",
+          "icon.svg",
+          "wallet.webp",
+          "qr-sample.png",
+          "docs/sample-receipt.png",
+          "assets/**",
+          "categories/**",
+          "vendor/**",
+          "*.mjs"
+        ]
+      }
+    },
+    {
+      "src": "demo/demo.*",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "{index.html,style.css,icon.svg,qr-sample.png,wallet.webp,docs/sample-receipt.png,vendor/jsQR.js}",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "{start,home-copy,language,lite-copy,app,home,voice-pay,listen-turn,budget,payee-copy,tools-copy,assistant,call,qr,tracker,tracker-csv,tracker-copy}.mjs",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "assets/{figtree.woff2,familjen-grotesk.woff2,people.webp,sound.webp,purse.svg,rent-*.mp3}",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "categories/*.png",
+      "use": "@vercel/static"
+    }
+  ],
+  "routes": [
+    {
+      "src": "/demo/?",
+      "dest": "/demo/demo.html",
+      "headers": {
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'",
+        "Cache-Control": "public, max-age=0, must-revalidate"
+      }
+    },
+    {
+      "src": "/demo[.]css",
+      "dest": "/demo/demo.css",
+      "headers": {
+        "Content-Type": "text/css; charset=utf-8",
+        "X-Content-Type-Options": "nosniff"
+      }
+    },
+    {
+      "src": "/demo[.]jpg",
+      "dest": "/demo/demo.jpg",
+      "headers": {
+        "Content-Type": "image/jpeg",
+        "X-Content-Type-Options": "nosniff"
+      }
+    },
+    {
+      "src": "/demo[.]mp4",
+      "dest": "/demo/demo.mp4",
+      "headers": {
+        "Content-Type": "video/mp4",
+        "X-Content-Type-Options": "nosniff"
+      }
+    },
+    {
+      "src": "/demo[.]vtt",
+      "dest": "/demo/demo.vtt",
+      "headers": {
+        "Content-Type": "text/vtt; charset=utf-8",
+        "X-Content-Type-Options": "nosniff"
+      }
+    },
+    {
+      "src": "/(?:index[.]html)?",
+      "dest": "/index.html",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "headers": {
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "public, max-age=0, must-revalidate",
+        "Content-Security-Policy": "default-src 'self'; connect-src 'self' wss://*.sarvam.ai wss://sarvam.ai; img-src 'self' blob:; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+      }
+    },
+    {
+      "src": "/((?:start|home-copy|language|lite-copy|app|home|voice-pay|listen-turn|budget|payee-copy|tools-copy|assistant|call|qr|tracker|tracker-csv|tracker-copy)[.]mjs)",
+      "dest": "/$1",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "headers": {
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "public, max-age=0, must-revalidate",
+        "Content-Type": "text/javascript; charset=utf-8"
+      }
+    },
+    {
+      "src": "/(style[.]css|vendor/jsQR[.]js)",
+      "dest": "/$1",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "headers": {
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "public, max-age=0, must-revalidate"
+      }
+    },
+    {
+      "src": "/(assets/[^/]+[.](?:webp|woff2|svg|mp3)|categories/[a-z]+[.]png|wallet[.]webp|icon[.]svg|qr-sample[.]png|docs/sample-receipt[.]png)",
+      "dest": "/$1",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "headers": {
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "public, max-age=86400"
+      }
+    },
+    {
+      "src": "/(.*)",
+      "dest": "server.mjs"
+    }
+  ]
+}

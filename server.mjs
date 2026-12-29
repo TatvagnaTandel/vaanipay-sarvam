@@ -1,7 +1,7 @@
 import {createServer} from 'node:http'
 import {mkdir, readFile, readdir, stat, unlink, writeFile} from 'node:fs/promises'
 import {createHash} from 'node:crypto'
-import {homedir} from 'node:os'
+import {homedir, tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {parseEnv} from 'node:util'
@@ -17,6 +17,7 @@ import {callSession, supportsCall} from './samvaad.mjs'
 import {coworkRecap, supportsCowork} from './cowork.mjs'
 import {dubRecap} from './dub.mjs'
 
+const vercel = process.env.VERCEL === '1'
 const host = '127.0.0.1'
 const port = 4397
 const origin = `http://${host}:${port}`
@@ -30,11 +31,11 @@ const assets = new Map([
   ['/qr-sample.png', 'image/png'], ['/vendor/jsQR.js', 'text/javascript'],
   ...Object.keys(languages).map(lang => ['/assets/rent-' + lang + '.mp3', 'audio/mpeg']),
   ...items.map(item => ['/categories/' + item + '.png', 'image/png']),
-  ...['app','home','home-copy','qr','budget','language','payee-copy','tools-copy','assistant','call','voice-pay','lite-copy','listen-turn','tracker','tracker-csv','tracker-copy'].map(name => ['/' + name + '.mjs', 'text/javascript'])
+  ...['start','app','home','home-copy','qr','budget','language','payee-copy','tools-copy','assistant','call','voice-pay','lite-copy','listen-turn','tracker','tracker-csv','tracker-copy'].map(name => ['/' + name + '.mjs', 'text/javascript'])
 ])
 const routes = new Set(['/voice','/ask','/translate','/receipt','/hear','/call','/dub','/cowork','/order'])
 const clips = new Map()
-const hindiDir = join(homedir(), '.cache', 'vaanipay', 'hi')
+const hindiDir = join(vercel ? tmpdir() : join(homedir(), '.cache'), 'vaanipay', 'hi')
 
 async function config() {
   const env = await readFile(new URL('.env', import.meta.url), 'utf8').catch(e => {
@@ -93,7 +94,11 @@ export async function handleRequest(req, res) {
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' wss://*.sarvam.ai wss://sarvam.ai; img-src 'self' blob:; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-  if (req.headers.host !== `${host}:${port}`) return fail(403, 'Use the local VaaniPay address.')
+  const allowedHost = vercel
+    ? Boolean(req.headers.host && !/[/\\@]/.test(req.headers.host) && (req.headers['x-forwarded-proto'] ?? 'https') === 'https')
+    : req.headers.host === `${host}:${port}`
+  const expectedOrigin = vercel ? `https://${req.headers.host}` : origin
+  if (!allowedHost) return fail(403, vercel ? 'Invalid host.' : 'Use the local VaaniPay address.')
   try {
     if (req.method === 'GET' && assets.has(req.url)) {
       const bytes = await readFile(new URL(req.url === '/' ? 'index.html' : '.' + req.url, import.meta.url))
@@ -104,7 +109,7 @@ export async function handleRequest(req, res) {
       return json({call:supportsCall(env), cowork:supportsCowork(env)})
     }
     if (req.method !== 'POST' || !routes.has(req.url)) return fail(404, 'Not found')
-    if (req.headers.origin !== origin) return fail(403, 'Invalid origin')
+    if (req.headers.origin !== expectedOrigin) return fail(403, 'Invalid origin')
     const mime = req.headers['content-type']
     const limit = req.url === '/receipt' ? receiptMaxBytes : req.url === '/hear' ? maxAudioBytes : 4096
     if (limit === 4096 && mime !== 'application/json') return fail(415, 'Expected JSON.')
@@ -187,6 +192,8 @@ export async function handleRequest(req, res) {
     fail(500, 'VaaniPay could not complete the request. Check your local setup.')
   }
 }
+
+export default handleRequest
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   createServer(handleRequest).listen(port, host, () => console.log(`VaaniPay is running at ${origin}`))

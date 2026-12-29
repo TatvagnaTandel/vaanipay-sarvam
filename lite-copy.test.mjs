@@ -7,7 +7,7 @@ const labels = [
   'start', 'title', 'listening', 'working', 'speaking', 'stop', 'again', 'cancelled',
   'unclear', 'limit', 'invalid', 'failed', 'example', 'ready', 'transfer', 'prompt', 'handsFree', 'received',
   'pending', 'paidTitle', 'unpaid', 'headline', 'tryVoice', 'typePay', 'askBudget',
-  'tryOver', 'overQuestion', 'changeAmount', 'retryAmount', 'editHint', 'keep', 'home',
+  'tryOver', 'overQuestion', 'changeAmount', 'retryAmount', 'editHint', 'editExample', 'keep', 'home',
   'weekLimit', 'weekLeft', 'weekSpent', 'after', 'weekHint', 'rentWarning',
 ]
 

@@ -181,7 +181,7 @@ test('each locale keeps a full manual review and a shorter voice check with both
       assert.ok(question.startsWith(copy.pending + '. ' + copy.weekSpeech(500, 250)), lang)
       assert.ok(question.includes(name) && question.endsWith('?'), lang)
       assert.equal(liteSpeech({...data, stage:'sample'}), question)
-      const check = liteSpeech(data)
+      const check = liteSpeech({...data, canRevise:false})
       assert.ok(check.includes(name) && check.endsWith(copy.prompt), lang)
       assert.deepEqual(check.match(/\d+/g), ['250', '500', '250'], lang)
       assert.ok(check.length < question.length + copy.prompt.length, lang)
@@ -202,6 +202,23 @@ test('Papa keeps the fourth contact ID and its spoken spelling', () => {
   assert.match(preview(data).confirmation, /Papa, UPI ID P A P A at demo/)
   assert.match(preview({...data, lang:'gu'}).confirmation, /પી, એ, પી, એ, ઍટ ડેમો છે\. પાપાને/u)
   assert.equal(preview({...data, upi:'p4pa@demo'}).recipient, 'lookalike')
+})
+
+test('editable voice checks teach a smaller amount without changing the pending price', () => {
+  for (const [lang, copy] of Object.entries(liteCopy)) {
+    const state = {...checkout, lang}
+    const data = liteOrder(order, state)
+    assert.ok(liteSpeech(data).endsWith(copy.prompt + ' ' + copy.editExample), lang)
+    assert.equal(data.cost, 250)
+    assert.ok(!liteSpeech({...data, stage:'paid'}).includes(copy.editExample))
+    const fixed = liteOrder(order, {...state, comparing:true, price:250, cost:250})
+    assert.ok(liteSpeech(fixed).endsWith(copy.prompt))
+    for (const amount of [50, 25]) {
+      const smaller = liteOrder({...order, amount}, state)
+      assert.ok(!liteSpeech(smaller).includes(copy.editExample))
+      assert.ok(liteSpeech(smaller).includes(copy.prompt))
+    }
+  }
 })
 
 test('a spoken transfer uses only available funds and records one transfer in the recap', () => {
@@ -285,7 +302,7 @@ test('blocked voice orders can retry with a new amount, never approve a blocked 
     const updated = liteOrder({...order, amount:300}, state)
     assert.equal(updated.stage, 'check')
     assert.equal(preview(updated).left, 200)
-    assert.ok(liteSpeech(updated).endsWith(copy.prompt))
+    assert.ok(liteSpeech(updated).includes(copy.prompt))
     const empty = liteOrder(order, {...state, trackerSpent:500})
     assert.equal(empty.stage, 'blocked')
     assert.ok(!liteSpeech(empty).includes(copy.retryAmount))

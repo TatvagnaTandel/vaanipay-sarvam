@@ -7,10 +7,28 @@
   <title>VaaniPay</title>
   <link rel="icon" href="/icon.svg">
   <link rel="stylesheet" href="/style.css">
+  <link rel="preload" href="/assets/figtree.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/familjen-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <script type="module" src="/start.mjs"></script>
+  <link rel="modulepreload" href="/home-copy.mjs">
+  <link rel="modulepreload" href="/language.mjs">
+  <link rel="modulepreload" href="/lite-copy.mjs">
   <script type="module" src="/app.mjs"></script>
+  <link rel="modulepreload" href="/home.mjs">
+  <link rel="modulepreload" href="/voice-pay.mjs">
+  <link rel="modulepreload" href="/listen-turn.mjs">
+  <link rel="modulepreload" href="/budget.mjs">
+  <link rel="modulepreload" href="/payee-copy.mjs">
+  <link rel="modulepreload" href="/tools-copy.mjs">
+  <link rel="modulepreload" href="/assistant.mjs">
+  <link rel="modulepreload" href="/call.mjs">
+  <link rel="modulepreload" href="/qr.mjs">
+  <link rel="modulepreload" href="/tracker.mjs">
+  <link rel="modulepreload" href="/tracker-csv.mjs">
+  <link rel="modulepreload" href="/tracker-copy.mjs">
 </head>
 <body>
-  <header>
+  <header inert>
     <div class="brand">
       <img src="/icon.svg" width="44" height="44" alt="">VaaniPay
     </div>
@@ -21,7 +39,7 @@
   </header>
   <main>
     <p id="storage" role="alert"></p>
-    <section id="front" hidden>
+    <section id="front" hidden inert>
       <div id="handsFree" hidden>
         <button id="find" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5"/></svg><span data-home="search"></span></button>
         <div class="hero">
@@ -210,7 +228,7 @@
       <footer><span id="provider"></span><span data-text="noMoney"></span></footer>
     </div>
   </main>
-  <nav id="tabs">
+  <nav id="tabs" inert hidden>
     <button data-page="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7v9q0 2-2 2h-5v-7h-4v7H5q-2 0-2-2Z"/></svg><span data-lite="home"></span></button>
     <button data-page="wallet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 9V7H5a2.1 2.1 0 0 1-.4-4L17 2v5M3 5v13a2 2 0 0 0 2 2h15v-4M21 11h-4a2 2 0 0 0 0 4h4Z"/></svg><span data-home="wallet"></span></button>
     <button data-page="history" id="switch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M2.5 5.5V11H8m4-4v5l3 2"/></svg><span data-text="history"></span></button>
@@ -257,7 +275,7 @@
     <button class="plain" id="qrChoose" data-home="file"></button>
     <input type="file" id="qrFile" hidden accept="image/*">
     <p id="qrError" role="alert"></p>
-    <button id="qrSample"><img src="/qr-sample.png" alt="" width="84" height="84"><span data-home="tryQr"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+    <button id="qrSample"><img loading="lazy" src="/qr-sample.png" alt="" width="84" height="84"><span data-home="tryQr"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
   </dialog>
   <dialog id="tracker" class="sheet" aria-labelledby="trackerTitle">
     <div class="line">
@@ -425,7 +443,7 @@
       </div>
     </div>
     <div id="scanForm" hidden>
-      <img src="/docs/sample-receipt.png" width="210" height="210" alt="Cedar Lane Market · 2026-12-26 · ₹650">
+      <img loading="lazy" src="/docs/sample-receipt.png" width="210" height="210" alt="Cedar Lane Market · 2026-12-26 · ₹650">
       <small data-tool="imageHint"></small>
       <div class="actions"><button id="chooseFile" data-tool="upload"></button><button id="sample" class="primary" data-tool="sample"></button></div>
       <input id="image" type="file" accept="image/png,image/jpeg" hidden>

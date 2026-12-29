@@ -294,7 +294,7 @@ li div:last-child { flex-shrink:0; max-width:42% }
 
 /* Home */
 .portrait { --size:36px; display:inline-block; width:var(--size); aspect-ratio:1; flex:none; border-radius:50%;
-  background:url(/assets/people.webp) 0 0/300% 200% }
+  background:var(--mint) url(/assets/people.webp) 0 0/300% 200% }
 [data-face="1"] { background-position:50% 0 }
 [data-face="2"] { background-position:100% 0 }
 [data-face="3"] { background-position:0 100% }
@@ -331,6 +331,9 @@ li div:last-child { flex-shrink:0; max-width:42% }
 #seeAll { gap:2px; flex:none; font-size:.94rem; color:var(--accent) }
 #seeAll svg,#weekRow svg:last-child { width:16px; height:16px }
 #people button { font-size:1.0625rem; font-weight:630; gap:9px }
+#people:empty { height:calc(clamp(49px,15.2vw,64px) + 9px + 1.339rem) }
+#weekRowTotal:empty { width:5em; height:1em; border-radius:1em; background:var(--base) }
+#front[inert] #voicePay { opacity:.6 }
 #people .portrait { --size:clamp(49px,15.2vw,64px) }
 #weekRow { font-size:1.0625rem; padding:0 1px; width:100%; gap:9px; text-align:left; border-top:1px solid var(--line);
   border-radius:0; font-weight:570; margin-top:25px; min-height:68px }

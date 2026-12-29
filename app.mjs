@@ -1,3 +1,4 @@
+import {android, initialLanguage, languageCode} from './start.mjs'
 import {initHome} from './home.mjs'
 import {homeCopy} from './home-copy.mjs'
 import {available, dailyPace, liteOrder, liteSpeech, liteLimit, balanceOf, checkRecipient, contacts, items, maxWeekLimit, paymentChecks, paymentReceipt, prices,
@@ -18,12 +19,11 @@ const idWarningsKey = 'vaanipay.idWarnings'
 const personalityKey = 'vaanipay.personality'
 const limitKey = 'vaanipay.weekLimit'
 const trackerKey = 'vaanipay.tracker'
-const android = location.hostname === 'appassets.androidplatform.net'
 const tracker = android ? null : await import('./tracker.mjs')
 const compare = $('compare')
 const listen = $('listen')
 const audio = new Audio()
-let lang = 'en', category = 0, entries = [], balance = wallet
+let lang = initialLanguage, category = 0, entries = [], balance = wallet
 let personality = 'sarcastic'
 let storedTracker, trackerPaise = null, trackerInvalid = false
 let weekLimit = maxWeekLimit, storedLimit, currentWeek, rollover
@@ -31,13 +31,10 @@ let payee = 0, upi = contacts[0].id, note = '', receiptDate, reviewing
 let requestEdited = false
 let stored, corrupt, screen = android ? 'manual' : 'home', pending, clip, speaking = false
 try {
-  const saved = localStorage.getItem('vaanipay.lang')
-  if (Object.hasOwn(languages, saved)) lang = saved
   const voice = localStorage.getItem(personalityKey)
   if (['friendly','calm','sarcastic'].includes(voice)) personality = voice
 } catch {}
 let t = languages[lang]
-const languageCode = code => code === 'od' ? 'or' : code
 const tag = () => languageCode(lang) + '-IN'
 
 // A rejected transfer isn't a ledger entry. Keep only a count, never the name or audio.
@@ -183,6 +180,7 @@ function fillPreset(i) {
 items.forEach((item, i) => {
   const button = document.createElement('button')
   const img = new Image()
+  img.loading = 'lazy'
   img.src = image(i)
   img.alt = ''
   button.append(img, document.createElement('span'))
@@ -439,6 +437,7 @@ function renderHistory() {
       img.dataset.face = entry.payee
       img.setAttribute('aria-hidden', 'true')
     } else {
+      img.loading = 'lazy'
       img.src = entry.category === null ? '/icon.svg' : image(entry.category)
       img.alt = ''
     }
@@ -792,3 +791,5 @@ document.addEventListener('visibilitychange', () => {
   else checkWeek()
 })
 checkWeek()
+
+for (const el of document.querySelectorAll('header, #front, #tabs')) el.inert = false
