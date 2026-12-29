@@ -1,12 +1,28 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {available, balanceOf, contacts, liteOrder, liteReply, liteSpeech, paymentReceipt,
+import {available, balanceOf, contacts, liteOrder, liteReply, liteSpeech, paymentChecks, paymentReceipt,
   preview, recap, spentThisWeek, summaryText, weekStart} from './budget.mjs'
 import {cancelPhrases, confirmPhrases, liteCopy} from './lite-copy.mjs'
 import {spokenNames} from './payee-copy.mjs'
+import {homeCopy} from './home-copy.mjs'
 
 const purchase = {price:3000, cost:3000, balance:8000, lang:'hi', category:0}
 const check = price => preview({...purchase, price, cost:price})
+
+test('only a rent shortfall triggers the localized rent question', () => {
+  for (const [lang, {rentWarning}] of Object.entries(liteCopy)) {
+    const draft = {...purchase, lang, price:4000, cost:4000}
+    for (const price of [4000, 3000]) {
+      const result = preview({...draft, price})
+      assert.equal(result.confirmation, null)
+      assert.equal(result.left, -500)
+      assert.equal(result.speech.split(rentWarning).length, 2, lang)
+      assert.ok(result.speech.endsWith(rentWarning), lang)
+    }
+    assert.ok(!preview({...draft, price:250, cost:250}).speech.includes(rentWarning), lang)
+    assert.ok(!preview({...draft, price:250, cost:250, weekLimit:200}).speech.includes(rentWarning), lang)
+  }
+})
 
 test('Hindi readback protects rent down to the last rupee', () => {
   assert.equal(check(3000).left, 500)
@@ -51,14 +67,14 @@ test('only confirmed payments debit the demo wallet and cannot use rent', () => 
 
 test('only the intended demo ID can unlock the confirmation', () => {
   const data = {...purchase, lang:'en', payee:0, upi:'riya@demo'}
-  assert.match(preview(data).confirmation, /3000 rupees to Riya Shah.*R I Y A at demo.*Confirm/)
+  assert.match(preview(data).confirmation, /Confirm 3000 rupees to Riya Shah, UPI ID R I Y A at demo\?/)
   assert.equal(preview({...data, upi:'RIYA@demo'}).blocked, false)
   assert.equal(preview({...data, cost:3300}).confirmation, null)
   assert.equal(preview({...data, balance:5000}).confirmation, null)
   assert.equal(preview(purchase).confirmation, null)
   for (const [upi, reason] of [
     ['r1ya@demo','lookalike'], ['riya@other','lookalike'], ['riiya@demo','lookalike'],
-    ['riay@demo','lookalike'], ['rya@demo','lookalike'], ['neha@demo','mismatch'],
+    ['riay@demo','lookalike'], ['rya@demo','lookalike'], ['neha@demo','mismatch'], ['papa@demo','mismatch'],
     ['unknown@demo','unknown'], ['rіya@demo','invalid'], ['riya@demo\u200b','invalid'],
     ['riya@demo@demo','invalid'], ['','invalid'],
   ]) {
@@ -69,7 +85,7 @@ test('only the intended demo ID can unlock the confirmation', () => {
     assert.equal(blocked.confirmation, null)
     assert.throws(() => balanceOf([{...data, upi, at:0, status:'paid'}]))
   }
-  for (const bad of [{upi:null}, {payee:'0'}, {payee:3}, {upi:'x'.repeat(101)}]) {
+  for (const bad of [{upi:null}, {payee:'0'}, {payee:4}, {upi:'x'.repeat(101)}]) {
     assert.throws(() => preview({...data, ...bad}))
   }
 })
@@ -137,25 +153,37 @@ test('a weekly cap is enforced before both tap and voice confirmations, includin
     assert.throws(() => preview({...state,...bad}), RangeError)
 })
 
-test('all languages announce both weekly amounts before the recipient question and receipt', () => {
+test('each locale keeps a full manual review and a shorter voice check with both weekly amounts', () => {
   for (const [lang, copy] of Object.entries(liteCopy)) {
     for (const [payee, contact] of contacts.entries()) {
       const state = {...checkout, lang, price:250, cost:250, payee, upi:contact.id, balance:5000, weekSpent:3000}
       const data = liteOrder({...order, payee}, state)
       const name = spokenNames[lang]?.[payee] ?? contact.name
       const question = preview(state).confirmation
-      assert.ok(question.startsWith(copy.weekSpeech(500, 250)), lang)
+      assert.ok(question.startsWith(copy.pending + '. ' + copy.weekSpeech(500, 250)), lang)
       assert.ok(question.includes(name) && question.endsWith('?'), lang)
-      assert.equal(liteSpeech(data), question + ' ' + copy.prompt)
+      assert.equal(liteSpeech({...data, stage:'sample'}), question)
+      const check = liteSpeech(data)
+      assert.ok(check.includes(name) && check.endsWith(copy.prompt), lang)
+      assert.deepEqual(check.match(/\d+/g), ['250', '500', '250'], lang)
+      assert.ok(check.length < question.length + copy.prompt.length, lang)
       const paid = liteSpeech({...data, stage:'paid'})
       assert.ok(paid.includes(name) && paid !== paymentReceipt(state), lang)
       assert.deepEqual(paid.match(/\d+/g), ['250', '250'])
       if (lang === 'gu' && payee === 0) {
-        assert.match(question, /^આ અઠવાડિયા માટે 500 રૂપિયા બાકી છે.*રિયા શાહને 250 રૂપિયા મોકલું\?$/u)
+        assert.match(question, /^હજુ પેમેન્ટ થયું નથી\. આ અઠવાડિયા માટે 500 રૂપિયા બાકી છે.*રિયા શાહને 250 રૂપિયા મોકલું\?$/u)
         assert.match(paid, /યુ પી આઈ લાઇટ દ્વારા 250 રૂપિયાનું ડેમો પેમેન્ટ થઈ ગયું/u)
       }
     }
   }
+})
+
+test('Papa keeps the fourth contact ID and its spoken spelling', () => {
+  assert.deepEqual(contacts[3], {name:'Papa', id:'papa@demo'})
+  const data = {...checkout, payee:3, upi:'papa@demo'}
+  assert.match(preview(data).confirmation, /Papa, UPI ID P A P A at demo/)
+  assert.match(preview({...data, lang:'gu'}).confirmation, /પી, એ, પી, એ, ઍટ ડેમો છે\. પાપાને/u)
+  assert.equal(preview({...data, upi:'p4pa@demo'}).recipient, 'lookalike')
 })
 
 test('a spoken transfer uses only available funds and records one transfer in the recap', () => {
@@ -187,7 +215,7 @@ test('a voice command cannot override a conflicting recipient or an open request
   assert.equal(liteOrder({...order, payee:1}, open).stage, 'conflict')
   for (const bad of [{cost:300}, {price:200}, {price:200,cost:200}, {price:0}])
     assert.equal(liteOrder(order, {...open, ...bad}).stage, 'amountConflict')
-  for (const bad of [{amount:0}, {amount:1.5}, {payee:3}, {payee:'0'}, {intent:'cancel'}])
+  for (const bad of [{amount:0}, {amount:1.5}, {payee:4}, {payee:'0'}, {intent:'cancel'}])
     assert.equal(liteOrder({...order, ...bad}, checkout).stage, 'invalid')
 })
 
@@ -210,7 +238,7 @@ test('tracker expenses reduce both checkout allowances without debiting the wall
   const state = {...checkout, price:250, cost:250, balance:7700, weekSpent:300, trackerSpent:2950}
   assert.equal(available(state), 250)
   assert.equal(preview(state).left, 0)
-  assert.match(liteSpeech(liteOrder(order, state)), /250 rupees left this week.*0 rupees will remain/)
+  assert.match(liteSpeech(liteOrder(order, state)), /250 rupees left this week.*0 after payment/)
   const blocked = {...state, trackerSpent:2951}
   assert.equal(preview(blocked).confirmation, null)
   assert.equal(liteOrder(order, blocked).stage, 'blocked')
@@ -219,4 +247,58 @@ test('tracker expenses reduce both checkout allowances without debiting the wall
   assert.equal(available({...state, balance:4600}), 100)
   for (const trackerSpent of [-1, 0.1, '300', null, 100000001])
     assert.throws(() => available({...state, trackerSpent}), RangeError)
+})
+
+test('blocked voice orders can retry with a new amount, never approve a blocked draft or edit a request', () => {
+  for (const [lang, copy] of Object.entries(liteCopy)) {
+    const state = {...checkout, lang, weekLimit:500}
+    for (const amount of [600, 1200]) {
+      const data = liteOrder({...order, amount}, state)
+      assert.equal(data.stage, 'blocked')
+      assert.ok(liteSpeech(data).endsWith(copy.retryAmount))
+      assert.throws(() => liteSpeech({...data, stage:'check'}))
+      assert.throws(() => paymentReceipt(data))
+      const comparing = liteOrder({...order, amount}, {...state, comparing:true, price:amount, cost:amount})
+      assert.doesNotMatch(liteSpeech(comparing), /undefined/)
+      assert.ok(!liteSpeech(comparing).includes(copy.retryAmount))
+    }
+    const updated = liteOrder({...order, amount:300}, state)
+    assert.equal(updated.stage, 'check')
+    assert.equal(preview(updated).left, 200)
+    assert.ok(liteSpeech(updated).endsWith(copy.prompt))
+    const empty = liteOrder(order, {...state, trackerSpent:500})
+    assert.equal(empty.stage, 'blocked')
+    assert.ok(!liteSpeech(empty).includes(copy.retryAmount))
+  }
+})
+
+test('wallet voice changes the budget warning without weakening payment or ID checks', () => {
+  for (const [lang, copy] of Object.entries(homeCopy)) {
+    const state = {...checkout, lang, balance:5000}
+    for (const [personality, line] of [['friendly',copy.friendlyAlert],['calm',copy.calmAlert],['sarcastic',liteCopy[lang].rentWarning]]) {
+      const blocked = liteOrder({...order, amount:600}, {...state, personality})
+      assert.equal(blocked.stage, 'blocked')
+      assert.equal(blocked.personality, personality)
+      assert.ok(liteSpeech(blocked).includes(line), lang + personality)
+      assert.equal(liteSpeech({lang, lite:true, stage:'voiceSample', personality}), line)
+      const warning = preview({...blocked, upi:'ria@demo'})
+      assert.ok(warning.blocked && !warning.speech.includes(line))
+      assert.throws(() => paymentReceipt(blocked))
+    }
+  }
+})
+
+test('payment checks separate excess requests, local warnings and comparable weeks from spending', () => {
+  const now = weekStart() + 2000, week = 7 * 86400000
+  const entries = [
+    {status:'paid', cost:450, at:now - week},
+    {status:'paid', cost:400, at:now - week + 1},
+    {status:'paid', cost:250, at:now},
+    {status:'paid', cost:900, at:now + 1},
+    {status:'declined', cost:2500, price:250, at:now, overBudget:true, idWarning:true},
+    {status:'skipped', cost:600, price:600, at:now, overBudget:true},
+    {status:'declined', cost:100, price:150, at:now},
+  ]
+  assert.deepEqual(paymentChecks(entries, 1, now), {current:250, previous:450, excess:2250, budgetBlocks:3, idFlags:1})
+  assert.deepEqual(paymentChecks([], 0, now), {current:0, previous:0, excess:0, budgetBlocks:0, idFlags:0})
 })

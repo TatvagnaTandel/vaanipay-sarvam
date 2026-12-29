@@ -5,6 +5,20 @@ import { maxAudioBytes, transcribe } from './hearing.mjs'
 const audio = Buffer.from('audio fixture')
 const key = 'test-key'
 
+test('only a spoken order gets the fictional contact names, never the approval turn or dictation', async t => {
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => Response.json({transcript:'Aman', text:'note'}))
+  for (const mode of ['order','reply','purchase','note']) {
+    await transcribe(audio, 'audio/webm', 'en', mode, key)
+    const form = fetchMock.mock.calls.at(-1).arguments[1].body
+    if (mode === 'order') {
+      const names = JSON.parse(form.get('keyterms'))
+      for (const name of ['Aman','Riya','Neha','Papa','Aman Patel','Riya Shah','Neha Rao']) assert.ok(names.includes(name))
+      assert.equal(names.length, 7)
+    } else assert.ok(!form.has('keyterms'))
+    if (mode !== 'note') assert.equal(form.get('mode'), 'verbatim')
+  }
+})
+
 test('uses the right endpoint and text field for each recording', async (t) => {
   const fetchMock = t.mock.method(globalThis, 'fetch', async () => Response.json({
     transcript: '  3000 रुपये के shoes  ', text: '  ₹3000 के shoes।  ', degraded: null,
@@ -35,6 +49,16 @@ test('uses the right endpoint and text field for each recording', async (t) => {
       assert.deepEqual(result, note ? { text: '₹3000 के shoes।', degraded: false } : { text: '3000 रुपये के shoes' })
     }
   }
+})
+
+test('keeps English payment amounts and currencies verbatim while Dictate retains its own format', async t => {
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => Response.json({
+    transcript:'Pay Riya two fifty rupees', text:'Paid ₹250',
+  }))
+  assert.deepEqual(await transcribe(audio, 'audio/webm', 'en', 'purchase', key), {text:'Pay Riya two fifty rupees'})
+  await transcribe(audio, 'audio/webm', 'en', 'note', key)
+  assert.deepEqual(fetchMock.mock.calls.map(({ arguments: [, options] }) => options.body.get('mode')),
+    ['verbatim', 'codemix'])
 })
 
 test('validates the local request before contacting Sarvam', async (t) => {

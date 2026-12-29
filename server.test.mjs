@@ -6,6 +6,7 @@ import {join} from 'node:path'
 import {createServer, request} from 'node:http'
 import {test} from 'node:test'
 import {receiptMaxBytes} from './receipt.mjs'
+import {languages} from './language.mjs'
 
 const host = '127.0.0.1'
 const appHost = host + ':4397'
@@ -79,6 +80,15 @@ test('local VaaniPay routes gate confirmation and keep vendor calls server-side'
   const voice = (data, headers) => send(port, '/voice', {body: JSON.stringify(data), headers})
   const spoken = () => JSON.parse(vendor.mock.calls.at(-1).arguments[1].body).text
 
+  for (const lang of Object.keys(languages)) {
+    const clip = await send(port, '/assets/rent-' + lang + '.mp3')
+    assert.equal(clip.status, 200, lang)
+    assert.equal(clip.headers['content-type'], 'audio/mpeg')
+    assert.ok(clip.bytes.length > 1000, lang)
+  }
+  assert.equal((await send(port, '/assets/rent-unknown.mp3')).status, 404)
+  assert.equal(vendor.mock.callCount(), 0)
+
   const approved = {...purchase, ...contact, confirm: true}
   const response = await voice(approved)
   assert.equal(response.status, 200)
@@ -105,8 +115,14 @@ test('local VaaniPay routes gate confirmation and keep vendor calls server-side'
   assert.doesNotMatch(spoken(), /r1ya/)
 
   assert.equal((await send(port, '/')).status, 200)
-  for (const asset of ['tracker', 'tracker-csv', 'tracker-copy'])
+  for (const asset of ['home', 'home-copy', 'qr', 'tracker', 'tracker-csv', 'tracker-copy'])
     assert.equal((await send(port, '/' + asset + '.mjs')).headers['content-type'], 'text/javascript')
+  for (const [path, mime] of [['/assets/figtree.woff2','font/woff2'], ['/assets/familjen-grotesk.woff2','font/woff2'],
+    ['/icon.svg','image/svg+xml'], ['/assets/purse.svg','image/svg+xml'],
+    ['/assets/people.webp','image/webp'], ['/assets/sound.webp','image/webp'], ['/qr-sample.png','image/png'],
+    ['/vendor/jsQR.js','text/javascript']]) {
+    assert.equal((await send(port, path)).headers['content-type'], mime)
+  }
   const sample = await send(port, '/docs/sample-receipt.png')
   assert.equal(sample.headers['content-type'], 'image/png')
   assert.equal(sample.bytes.toString('hex', 0, 8), '89504e470d0a1a0a')
@@ -127,12 +143,12 @@ test('local VaaniPay routes gate confirmation and keep vendor calls server-side'
 
   const lite = {...purchase, ...contact, lite:true, category:null, price:250, cost:250, stage:'check'}
   assert.equal((await voice(lite)).status, 200)
-  assert.match(spoken(), /250 rupees to Riya Shah.*I confirm this payment/)
+  assert.match(spoken(), /250 rupees to Riya Shah.*After the tone, say “I confirm this payment”/)
   assert.equal((await voice({...lite, stage:'paid'})).status, 200)
   assert.match(spoken(), /via UPI Lite.*3250 rupees left this week/)
   const weekly = {...lite, balance:5000, weekSpent:3000, weekLimit:3500, lang:'gu'}
   assert.equal((await voice(weekly)).status, 200)
-  assert.match(spoken(), /500 રૂપિયા બાકી છે.*આર, આઈ, વાય, એ, ઍટ ડેમો.*રિયા શાહને 250 રૂપિયા મોકલું/u)
+  assert.match(spoken(), /રિયા શાહને 250 રૂપિયા મોકલું.*આર, આઈ, વાય, એ, ઍટ ડેમો.*500 રૂપિયા બાકી.*250/u)
   assert.equal((await voice({...weekly, stage:'paid'})).status, 200)
   assert.match(spoken(), /યુ પી આઈ લાઇટ દ્વારા 250.*આ અઠવાડિયે 250/u)
   const tap = {...weekly, lite:false, stage:'paid', category:2}
@@ -156,7 +172,7 @@ test('local VaaniPay routes gate confirmation and keep vendor calls server-side'
   const over = {...purchase, ...contact, lang:'hi', price:250, cost:2500, balance:5000}
   assert.equal((await voice(over)).status, 200)
   assert.equal(speechRequest().speaker, 'aditya_hi_conversational')
-  assert.match(spoken(), /^2000 रुपये बजट से ऊपर.*किराया कौन देगा.*250 रुपये.*2500 रुपये.*रोका/)
+  assert.match(spoken(), /^2000 रुपये बजट से ऊपर.*250 रुपये.*2500 रुपये.*रोका.*किराया कौन देगा, हाँ\?$/u)
   assert.equal((await voice({...over, balance:7000, overBudget:true})).status, 200)
   assert.equal(speechRequest().speaker, 'simran_hi_narration')
   assert.doesNotMatch(spoken(), /किराया कौन/)
@@ -172,6 +188,30 @@ test('local VaaniPay routes gate confirmation and keep vendor calls server-side'
   assert.equal((await voice({lang:'en', lite:true, stage:'cancelled'})).status, 200)
   assert.equal(speechRequest().model, 'bulbul:v4-flash')
   assert.equal(spoken(), 'Cancelled. Nothing was paid.')
+  for (const [personality, speaker, line] of [
+    ['friendly','mohit_hi_conversational',/smaller amount/],
+    ['calm','simran_hi_narration',/No payment was made/],
+    ['sarcastic','aditya_hi_conversational',/paying the rent/],
+  ]) {
+    const sample = await voice({lite:true, stage:'voiceSample', lang:'en', personality})
+    assert.equal(sample.status, 200)
+    assert.match(spoken(), line)
+    assert.equal(speechRequest().speaker, speaker)
+    assert.equal(spoken().startsWith('<angry>'), personality === 'sarcastic')
+    assert.equal((await voice({...lite, personality, price:235, cost:235})).status, 200)
+    assert.ok(!spoken().startsWith('<angry>'))
+    assert.equal(speechRequest().speaker, personality === 'sarcastic' ? 'aparna_en_companion' : speaker)
+    assert.equal(speechRequest().pace, personality === 'calm' ? 0.9 : 1.14)
+  }
+  assert.equal((await voice({...lite, personality:'not-a-voice'})).status, 400)
+  for (const [text, correction] of [['Okay, make it 300.', 300], ['Cancel', null],
+    ['300, and confirm payment', null], ['Pay Neha 300', null], ['I confirm this payment.', null]]) {
+    vendor.mock.mockImplementationOnce(async () => Response.json({transcript:text}))
+    const reply = await send(port, '/hear', {body:'recorded', headers:{
+      'Content-Type':'audio/webm', 'X-Language':'en', 'X-Mode':'reply',
+    }})
+    assert.deepEqual(JSON.parse(reply.bytes), {text, correction})
+  }
   assert.equal((await voice({...over, price:501, cost:501})).status, 200)
   assert.match(spoken(), /^<angry>.*एक रुपया कम पड़ेगा/)
   assert.equal((await send(port, '/wallet.webp')).status, 200)

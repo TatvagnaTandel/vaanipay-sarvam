@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 128" fill="#033c29" stroke="#033c29" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <g id="eye">
+      <circle r="18"/>
+      <circle r="14.7" fill="#fff7e6"/>
+    </g>
+    <g id="purse">
+      <path d="M41 37V57M78 37V57" stroke-width="7"/>
+      <use href="#eye" x="40" y="29"/>
+      <use href="#eye" x="80" y="29"/>
+      <path d="M18 65C0 92 -4 115 32 115Q60 118 90 115C124 114 120 92 102 65Z" fill="#d5fb32" stroke-width="5"/>
+      <path transform="translate(60 94) scale(1.29)" d="M-8 -11H9L8 -7H4Q5 -6 5 -5H9L8 -1H5Q4 4 -2 4L6 12H0L-8 3V0H-3Q0 0 0 -1H-8L-7 -5H0Q-1 -7 -4 -7H-9Z" stroke="none"/>
+    </g>
+    <path id="listen" d="M14 65C11 46 110 46 106 65Q98 61 60 61Q22 61 14 65Z"/>
+    <path id="warn" d="M14 64Q14 50 94 47Q113 47 102 62Q109 92 14 64Z"/>
+    <path id="smile" d="M14 63Q10 49 26 50L93 50Q111 49 106 63Q98 57 94 62Q61 93 26 62Q20 57 14 63Z"/>
+  </defs>
+  <g id="pose-listening" transform="translate(4 2) rotate(4 60 70)">
+    <use href="#purse"/>
+    <circle cx="43" cy="22" r="6.5"/>
+    <circle cx="83" cy="22" r="6.5"/>
+    <use href="#listen" stroke-width="14"/>
+    <use href="#listen" stroke="#fff7e6" stroke-width="6.5"/>
+  </g>
+  <g id="pose-over-budget" transform="translate(132 2) rotate(-7 60 70)">
+    <use href="#purse"/>
+    <circle cx="47" cy="31" r="6.5"/>
+    <circle cx="87" cy="31" r="6.5"/>
+    <path d="M30 14L54 25M66 25L90 14" stroke-width="4"/>
+    <use href="#warn" stroke-width="14"/>
+    <use href="#warn" stroke="#fff7e6" stroke-width="6.5"/>
+    <path d="M48 65Q65 53 84 70Q62 69 48 65Z" fill="#ff6919" stroke="none"/>
+  </g>
+  <g id="pose-confirmed" transform="translate(260 2)">
+    <use href="#purse"/>
+    <path d="M31 31Q40 17 49 31M71 31Q80 17 89 31" fill="none" stroke-width="4"/>
+    <use href="#smile" stroke-width="14"/>
+    <use href="#smile" stroke="#fff7e6" stroke-width="6.5"/>
+  </g>
+</svg>

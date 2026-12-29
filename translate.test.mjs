@@ -15,7 +15,7 @@ test('a tighter weekly cap is explained locally without calling the rent-only tr
   assert.equal(lang, 'en')
   assert.match(text, /2500 rupees left this week.*500 rupees over your weekly budget.*blocked/)
   assert.doesNotMatch(text, /rent/i)
-  assert.match((await translateBudget({...data, weekLimit:3100}, 'test-key')).text, /3100 rupees left this week.*100 rupees will remain/)
+  assert.match((await translateBudget({...data, weekLimit:3100}, 'test-key')).text, /3100 rupees left this week.*100 rupees after payment/)
   assert.equal(request.mock.callCount(), 0)
 })
 

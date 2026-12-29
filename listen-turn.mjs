@@ -2,8 +2,9 @@ const formats = ['audio/webm', 'audio/ogg', 'audio/mp4']
 const sampleMs = 50
 const startTimeoutMs = 8_000
 const maxTurnMs = 15_000
+const endSilenceMs = 1_100
 
-export async function listenTurn(signal, onListening) {
+export async function listenTurn(signal, onListening, {channel, onLevel} = {}) {
   signal.throwIfAborted()
   const media = globalThis.navigator?.mediaDevices
   const type = formats.find(format => globalThis.MediaRecorder?.isTypeSupported?.(format))
@@ -11,19 +12,35 @@ export async function listenTurn(signal, onListening) {
     throw new Error('Voice recording is unavailable in this browser.')
   }
 
-  const audio = new AudioContext()
-  let stream, recorder, monitor, abort, done = false
+  const audio = channel?.audio ?? new AudioContext()
+  let stream, source, recorder, monitor, abort, done = false
   const stopTracks = input => input.getTracks().forEach(track => track.stop())
+  function release() {
+    if (!stream) return
+    // Reuse permission for the reply, with no live input during playback.
+    if (channel) stream.getTracks().forEach(track => { track.enabled = false })
+    else stopTracks(stream)
+    stream = null
+  }
   try {
     return await new Promise((resolve, reject) => {
       abort = () => reject(signal.reason)
       signal.addEventListener('abort', abort, { once: true })
       void audio.resume().catch(reject)
-      void media.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then(input => {
+      const inputStream = channel?.stream ? Promise.resolve(channel.stream)
+        : media.getUserMedia({ audio: {
+          echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1,
+        } })
+      void inputStream.then(input => {
         if (done || signal.aborted) return stopTracks(input)
         stream = input
+        if (channel) {
+          channel.stream = input
+          input.getTracks().forEach(track => { track.enabled = true })
+        }
         const analyser = audio.createAnalyser()
-        audio.createMediaStreamSource(stream).connect(analyser)
+        source = audio.createMediaStreamSource(stream)
+        source.connect(analyser)
         const samples = new Float32Array(analyser.fftSize)
         const chunks = []
         let completing = false
@@ -35,40 +52,49 @@ export async function listenTurn(signal, onListening) {
           resolve(new Blob(chunks, { type }))
         }
 
+        // Buffer immediately so speech while the room is being measured reaches the recognizer.
         recorder.start()
-        const started = performance.now()
-        let noise = 0.006, voiceSamples = 0, voicedMs = 0, lastVoice = null
+        const recordingStarted = performance.now()
+        const baseline = []
+        let started, noise, voiceSamples = 0, lastVoice = null
         // shortcut: RMS can mistake loud background for speech, use a VAD if that becomes common.
         monitor = setInterval(() => {
           const now = performance.now()
           analyser.getFloatTimeDomainData(samples)
           const rms = Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length)
-          const voiced = rms > Math.max(0.008, noise * 2.5)
+          if (started === undefined) {
+            // Measure the room before the cue. The median ignores one click or empty buffer.
+            baseline.push(rms)
+            if (baseline.length < 3) return
+            // A loud first syllable can fill all three samples. Limit its effect on the gate.
+            noise = Math.min(0.045, Math.max(0.006, baseline.sort((a,b) => a - b)[1]))
+            started = now
+            try { onListening?.(audio) } catch (error) { reject(error) }
+            return
+          }
+          const floor = noise + Math.max(0.007, noise * 0.65)
+          const voiced = rms > floor
           if (voiced) {
-            if (++voiceSamples >= 3 || lastVoice !== null) {
-              voicedMs += sampleMs
-              lastVoice = now
-            }
+            if (++voiceSamples >= (lastVoice === null ? 3 : 2)) lastVoice = now
           } else {
             voiceSamples = 0
-            noise += (rms - noise) * 0.1
+            // Recover quickly if the user was already speaking during calibration.
+            noise += (Math.max(0.003, rms) - noise) * (rms < noise ? 0.5 : 0.08)
           }
+          // Compress the range so even a quiet word lifts the ring above its resting size.
+          onLevel?.(voiced && voiceSamples >= 2 ? Math.min(1, Math.sqrt((rms - floor) * 10)) : 0)
 
-          // Allow a longer pause after a short opening like “Pay Aman”.
-          const endSilenceMs = voicedMs >= 700 ? 700 : 1_100
           if (lastVoice !== null && now - lastVoice >= endSilenceMs) {
             completing = true
             clearInterval(monitor)
             recorder.stop()
-            stopTracks(stream)
-            stream = null
-          } else if (now - started >= maxTurnMs) {
+            release()
+          } else if (now - recordingStarted >= maxTurnMs) {
             reject(new Error('That recording was too long. Try a shorter reply.'))
           } else if (lastVoice === null && now - started >= startTimeoutMs) {
-            reject(new Error('No speech was detected. Try again.'))
+            reject(Object.assign(new Error('No speech was detected. Try again.'), { code: 'NO_SPEECH' }))
           }
         }, sampleMs)
-        onListening?.()
       }).catch(reject)
     })
   } finally {
@@ -76,7 +102,9 @@ export async function listenTurn(signal, onListening) {
     signal.removeEventListener('abort', abort)
     clearInterval(monitor)
     if (recorder && recorder.state !== 'inactive') recorder.stop()
-    if (stream) stopTracks(stream)
-    await audio.close().catch(() => {})
+    source?.disconnect?.()
+    release()
+    onLevel?.(0)
+    if (!channel) await audio.close().catch(() => {})
   }
 }

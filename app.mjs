@@ -1,4 +1,6 @@
-import {available, balanceOf, checkRecipient, contacts, items, maxWeekLimit, paymentReceipt, prices,
+import {initHome} from './home.mjs'
+import {homeCopy} from './home-copy.mjs'
+import {available, dailyPace, liteOrder, liteSpeech, liteLimit, balanceOf, checkRecipient, contacts, items, maxWeekLimit, paymentChecks, paymentReceipt, prices,
   preview, rent, spentThisWeek, wallet, weekMs, weekStart} from './budget.mjs'
 import {languages} from './language.mjs'
 import {payeeCopy} from './payee-copy.mjs'
@@ -11,6 +13,9 @@ const $ = id => document.getElementById(id)
 const money = n => '₹' + n.toLocaleString('en-IN')
 const image = i => '/categories/' + items[i] + '.png'
 const historyKey = 'vaanipay.history'
+const blocksKey = 'vaanipay.blockedTransfers'
+const idWarningsKey = 'vaanipay.idWarnings'
+const personalityKey = 'vaanipay.personality'
 const limitKey = 'vaanipay.weekLimit'
 const trackerKey = 'vaanipay.tracker'
 const android = location.hostname === 'appassets.androidplatform.net'
@@ -19,17 +24,33 @@ const compare = $('compare')
 const listen = $('listen')
 const audio = new Audio()
 let lang = 'en', category = 0, entries = [], balance = wallet
+let personality = 'sarcastic'
 let storedTracker, trackerPaise = null, trackerInvalid = false
 let weekLimit = maxWeekLimit, storedLimit, currentWeek, rollover
 let payee = 0, upi = contacts[0].id, note = '', receiptDate, reviewing
 let requestEdited = false
-let stored, corrupt, showingHistory = false, pending, clip, speaking = false
+let stored, corrupt, screen = android ? 'manual' : 'home', pending, clip, speaking = false
 try {
   const saved = localStorage.getItem('vaanipay.lang')
   if (Object.hasOwn(languages, saved)) lang = saved
+  const voice = localStorage.getItem(personalityKey)
+  if (['friendly','calm','sarcastic'].includes(voice)) personality = voice
 } catch {}
 let t = languages[lang]
-const tag = () => (lang === 'od' ? 'or' : lang) + '-IN'
+const languageCode = code => code === 'od' ? 'or' : code
+const tag = () => languageCode(lang) + '-IN'
+
+// A rejected transfer isn't a ledger entry. Keep only a count, never the name or audio.
+function warningCount(key) {
+  try {
+    const count = Number(localStorage.getItem(key))
+    if (Number.isSafeInteger(count) && count >= 0) return count
+  } catch {}
+  return 0
+}
+function countWarning(key) {
+  try { localStorage.setItem(key, String(warningCount(key) + 1)) } catch {}
+}
 
 function readHistory() {
   try {
@@ -95,6 +116,7 @@ function reloadWallet() {
   render()
 }
 window.addEventListener('storage', e => {
+  if ((e.key === blocksKey || e.key === idWarningsKey) && screen === 'history') renderHistory()
   if (e.key === historyKey || e.key === limitKey || e.key === trackerKey || e.key === null) reloadWallet()
 })
 function checkWeek() {
@@ -107,15 +129,47 @@ function checkWeek() {
   rollover = setTimeout(checkWeek, start + weekMs - Date.now())
 }
 
+const languagePicker = $('languagePicker'), options = $('languageOptions')
+const english = new Intl.DisplayNames('en', {type:'language'})
 for (const [code, labels] of Object.entries(languages)) {
-  $('language').add(new Option(labels.name, code))
+  const button = document.createElement('button')
+  button.dataset.lang = code
+  button.lang = languageCode(code)
+  button.textContent = labels.name
+  if (code !== 'en') {
+    const name = document.createElement('small')
+    name.lang = 'en'
+    name.textContent = english.of(button.lang)
+    button.append(name)
+  }
+  button.setAttribute('aria-pressed', String(code === lang))
+  button.onclick = () => {
+    if (lang !== code) {
+      options.querySelector('[aria-pressed=true]').setAttribute('aria-pressed','false')
+      button.setAttribute('aria-pressed','true')
+      lang = code
+      t = labels
+      try { localStorage.setItem('vaanipay.lang', lang) } catch {}
+      render()
+    }
+    languagePicker.close()
+  }
+  options.append(button)
 }
-$('language').value = lang
-$('language').onchange = e => {
-  lang = e.target.value
-  t = languages[lang]
-  try { localStorage.setItem('vaanipay.lang', lang) } catch {}
-  render()
+$('language').onclick = () => {
+  languagePicker.showModal()
+  options.querySelector('[aria-pressed=true]').focus()
+}
+options.onkeydown = event => {
+  const target = {ArrowDown:event.target.nextElementSibling, ArrowUp:event.target.previousElementSibling,
+    Home:options.firstElementChild, End:options.lastElementChild}[event.key]
+  if (target) {
+    event.preventDefault()
+    target.focus()
+  }
+}
+languagePicker.onclick = event => {
+  if (event.target === languagePicker) languagePicker.close()
 }
 function fillPreset(i) {
   category = i
@@ -148,8 +202,19 @@ function amount(input) {
 function purchase() {
   const price = amount($('price'))
   const cost = compare.checked ? amount($('cost')) : price
-  return {price, cost, category, lang, ...budget(), payee, upi}
+  return {price, cost, category, lang, ...budget(), payee, upi, personality}
 }
+function voiceSample() {
+  return {lang, lite:true, personality, stage:'voiceSample'}
+}
+$('walletVoice').querySelector('input[value="' + personality + '"]').checked = true
+$('walletVoice').onchange = event => {
+  stopVoice()
+  personality = event.target.value
+  try { localStorage.setItem(personalityKey, personality) } catch {}
+  $('sampleLine').textContent = liteSpeech(voiceSample())
+}
+$('previewVoice').onclick = () => play(voiceSample(), $('previewVoice'))
 const limitInput = $('weekLimit')
 function previewLimit() {
   const limit = amount(limitInput)
@@ -157,7 +222,9 @@ function previewLimit() {
   $('saveBudget').disabled = !valid
   limitInput.setAttribute('aria-invalid', String(!valid))
   $('limitRange').classList.toggle('invalid', !valid)
-  $('nextAvailable').textContent = valid ? money(available({...budget(), weekLimit:limit})) : '…'
+  const left = valid && available({...budget(), weekLimit:limit})
+  $('nextAvailable').textContent = valid ? money(left) : '…'
+  $('nextPace').textContent = valid ? money(dailyPace(left)) : '…'
 }
 $('editWeek').onclick = () => {
   stopVoice()
@@ -262,7 +329,7 @@ function update() {
   const unsafe = reason !== 'matched'
   const name = contacts[payee].name
   $('recipientName').textContent = name
-  $('initials').textContent = name.split(' ').map(word => word[0]).join('')
+  $('recipientFace').dataset.face = payee
   $('recipientId').textContent = contacts[payee].id
   $('editRecipient').classList.toggle('risk', unsafe)
   $('recipientMessage').textContent = unsafe ? payeeCopy[lang].stop + ' ' + payeeCopy[lang][reason] : payeeCopy[lang].matched
@@ -282,6 +349,7 @@ function update() {
   $('warning').textContent = difference
     ? t.blocked + ' · ' + money(Math.abs(difference)) + ' ' + (difference > 0 ? t.more : t.less)
     : ''
+  $('intervention').hidden = !(left < 0)
   $('skip').textContent = compare.checked || unsafe ? t.decline : t.skip
   $('transcript').textContent = result.speech || ''
   listen.disabled = !valid
@@ -289,7 +357,36 @@ function update() {
   $('pay').disabled = !valid || result.blocked || corrupt
 }
 
+$('changeAmount').onclick = () => {
+  stopVoice()
+  $('price').focus()
+  $('price').select()
+}
 function render() {
+  const showingHistory = screen === 'history'
+  const home = screen === 'home'
+  const copy = homeCopy[lang]
+  document.body.dataset.screen = screen
+  $('front').hidden = !home
+  $('pages').hidden = home
+  $('profile').hidden = screen !== 'profile'
+  $('layout').hidden = screen === 'profile'
+  $('walletActions').hidden = screen !== 'wallet'
+  $('home').hidden = android
+  $('tabs').hidden = $('myProfile').hidden = android
+  $('liteSample').disabled = $('tryOver').disabled = corrupt
+  const left = available(budget())
+  $('trialPrice').textContent = money(left + 500)
+  landing.refresh(lang, screen, money(left))
+  $('sampleLine').textContent = liteSpeech(voiceSample())
+  $('allowanceBar').max = weekLimit
+  $('allowanceBar').value = left
+  $('allowanceBar').hidden = showingHistory
+  $('paceRow').hidden = screen !== 'wallet'
+  $('pace').textContent = money(dailyPace(left))
+  $('historyLeft').hidden = !showingHistory
+  $('historyBalance').textContent = money(left)
+  $('budgetTools').hidden = showingHistory && !trackerInvalid
   document.documentElement.lang = tag()
   document.querySelectorAll('[data-text]').forEach(el => { el.textContent = t[el.dataset.text] })
   document.querySelectorAll('[data-payee]').forEach(el => { el.textContent = payeeCopy[lang][el.dataset.payee] })
@@ -298,17 +395,16 @@ function render() {
   refreshTracker?.({lang, close:t.cancel, paise:trackerPaise, trackerInvalid, corrupt, entries})
   $('voicePay').disabled = corrupt
   $('storage').textContent = trackerInvalid ? $('openTracker').textContent.trim() + ' · ' + t.storageError : corrupt ? t.storageError : ''
-  $('title').textContent = showingHistory ? t.history : t.title
-  $('switch').querySelector('span').textContent = showingHistory ? t.newPayment : t.history
-  $('switch').querySelector('path').setAttribute('d', showingHistory
-    ? 'M12 4v16M4 12h16' : 'M3 5v5h5M3.5 10a9 9 0 1 1 2 8M12 7v5l3 2')
+  $('title').textContent = showingHistory ? t.history : copy[screen] ?? t.title
+  $('home').setAttribute('aria-label', liteCopy[lang].home)
   $('balance').textContent = money(balance)
   $('rent').textContent = money(rent)
   $('metric').textContent = showingHistory ? t.spent : liteCopy[lang].weekLeft
-  $('available').textContent = money(showingHistory ? wallet - balance : available(budget()))
+  $('available').textContent = money(showingHistory ? wallet - balance : left)
   $('limitValue').textContent = money(weekLimit)
   $('history').hidden = !showingHistory
-  $('picker').hidden = $('checkout').hidden = showingHistory
+  $('clear').hidden = !showingHistory
+  $('picker').hidden = $('checkout').hidden = screen !== 'manual'
   $('provider').hidden = showingHistory
   Array.from($('choices').children).forEach((button, i) => {
     button.lastChild.textContent = t.categories[i]
@@ -319,21 +415,39 @@ function render() {
   if (showingHistory) renderHistory()
 }
 function renderHistory() {
+  const blocks = warningCount(blocksKey), idWarnings = warningCount(idWarningsKey)
+  $('clear').hidden = !blocks && !idWarnings && !entries.length && (!corrupt || trackerInvalid)
+  $('impact').hidden = corrupt
+  const checks = paymentChecks(entries, blocks)
+  $('excess').textContent = money(checks.excess)
+  $('budgetBlocks').textContent = checks.budgetBlocks
+  $('idFlags').textContent = checks.idFlags + idWarnings
+  const scale = Math.max(checks.current, checks.previous, 1)
+  for (const period of ['current', 'previous']) {
+    $(period + 'Paid').textContent = money(checks[period])
+    $(period + 'Bar').style.width = checks[period] * 100 / scale + '%'
+  }
   $('empty').hidden = entries.length > 0 || corrupt
-  $('clear').hidden = !entries.length && (!corrupt || trackerInvalid)
   const fmt = new Intl.DateTimeFormat(tag(), {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
   $('list').replaceChildren()
   for (const entry of entries.slice().reverse()) {
     const row = document.createElement('li')
-    const img = new Image()
-    img.src = entry.category === null ? '/icon.svg' : image(entry.category)
-    img.alt = ''
+    const contact = contacts[entry.payee]
+    const img = contact ? document.createElement('i') : new Image()
+    if (contact) {
+      img.className = 'portrait'
+      img.dataset.face = entry.payee
+      img.setAttribute('aria-hidden', 'true')
+    } else {
+      img.src = entry.category === null ? '/icon.svg' : image(entry.category)
+      img.alt = ''
+    }
     const info = document.createElement('div')
     const when = document.createElement('small')
     when.textContent = fmt.format(entry.at)
-    info.append(t.categories[entry.category] ?? liteCopy[lang].transfer, when)
-    if (entry.lite) when.append(' · ', liteCopy[lang].title)
-    for (const detail of [contacts[entry.payee]?.name, entry.note, entry.receiptDate]) {
+    const label = t.categories[entry.category] ?? liteCopy[lang].transfer
+    info.append(contact?.name ?? label, when)
+    for (const detail of [contact && (t.categories[entry.category] ?? liteCopy[lang].title), entry.note, entry.receiptDate]) {
       if (!detail) continue
       const line = document.createElement('small')
       line.textContent = detail
@@ -348,75 +462,154 @@ function renderHistory() {
     $('list').append(row)
   }
 }
-function toggleHistory() {
-  showingHistory = !showingHistory
+function navigate(next) {
+  screen = android && next === 'home' ? 'manual' : next
   render()
   window.scrollTo(0, 0)
+  $(screen === 'home' ? 'voiceHeading' : 'title').focus({preventScroll:true})
 }
-$('switch').onclick = toggleHistory
-$('view').onclick = () => { $('receipt').close(); toggleHistory() }
-$('done').onclick = () => $('receipt').close()
+$('manual').onclick = () => navigate('manual')
+$('tryOver').onclick = () => {
+  // Keep the saved recipient check intact even when trying an example.
+  category = 0
+  compare.checked = requestEdited = false
+  note = ''
+  receiptDate = undefined
+  $('price').value = $('cost').value = (available(budget()) + 500).toLocaleString('en-IN')
+  navigate('manual')
+  $('intervention').scrollIntoView({block:'center'})
+  warnIfOverBudget()
+}
+$('view').onclick = () => { $('receipt').close(); navigate('history') }
+$('receiptBack').onclick = $('done').onclick = () => { $('receipt').close(); navigate('home') }
 $('clear').onclick = () => $('confirm').showModal()
 $('cancel').onclick = () => $('confirm').close()
 $('reset').onclick = () => {
   $('confirm').close()
   if (!save([])) return
+  try {
+    localStorage.removeItem(blocksKey)
+    localStorage.removeItem(idWarningsKey)
+  } catch {}
   compare.checked = false
-  showingHistory = false
+  screen = android ? 'manual' : 'home'
   payee = 0
   upi = contacts[0].id
   fillPreset(0)
+  window.scrollTo(0, 0)
 }
-function finish(paid) {
-  const data = purchase()
-  if (corrupt || !data.cost || !data.price) return
-  const matched = checkRecipient(payee, upi) === 'matched'
-  if (paid && (!review.open || reviewing !== JSON.stringify(data) || !preview(data).confirmation)) return
+function finish(paid, spoken = false) {
+  const data = paid ? reviewing?.data : purchase()
+  if (corrupt || !data?.cost || !data.price) return
+  if (paid && (!review.open || document.hidden || !preview(data).confirmation ||
+    (review.classList.contains('spoken') && !spoken) || (spoken && data.cost > liteLimit))) return
+  if (paid && (reviewing.snapshot !== JSON.stringify(purchase()) ||
+      currentWeek !== weekStart() || performance.now() - reviewing.at > 300_000)) {
+    review.close()
+    $('storage').textContent = liteCopy[lang].unclear
+    return
+  }
+  const matched = checkRecipient(data.payee, data.upi) === 'matched'
   const status = paid ? 'paid' : compare.checked || !matched ? 'declined' : 'skipped'
-  const {price, cost} = data
-  const entry = {price,cost,category,status,at:Date.now()}
-  if (matched) Object.assign(entry, {payee, upi:contacts[payee].id})
-  if (note) Object.assign(entry, {note,receiptDate})
+  const {price, cost, category, lite} = data
+  const entry = {price, cost, category, status, at:Date.now()}
+  if (!paid && preview(data).left < 0) entry.overBudget = true
+  if (!matched) entry.idWarning = true
+  if (lite) entry.lite = true
+  const contact = contacts[data.payee]
+  if (matched) Object.assign(entry, {payee:data.payee, upi:contact.id})
+  if (note && (!lite || compare.checked)) Object.assign(entry, {note,receiptDate})
   review.close()
   if (!save([...entries, entry])) return
-  $('result').textContent = t[status]
-  $('receiptRecipient').textContent = matched ? contacts[payee].name + ' · ' + contacts[payee].id : payeeCopy[lang].stop
-  $('receiptImage').src = image(category)
-  $('item').textContent = t.categories[category]
+  $('result').textContent = paid ? liteCopy[lang].paidTitle : t[status]
+  $('receipt').classList.toggle('success', paid)
+  $('receiptRecipient').textContent = matched ? contact.name : payeeCopy[lang].stop
+  $('receiptId').textContent = matched ? contact.id : ''
+  $('receiptFace').dataset.face = data.payee
+  $('receiptFace').hidden = !matched
+  $('receiptImage').hidden = paid
+  $('paidFrom').hidden = !paid
+  if (!paid) $('receiptImage').src = image(category)
   $('receiptPrice').textContent = money(cost)
-  $('after').textContent = money(balance)
   $('remaining').textContent = money(available(budget()))
-  note = ''
-  receiptDate = undefined
-  compare.checked = false
+  if (!lite || compare.checked) {
+    note = ''
+    receiptDate = undefined
+    compare.checked = false
+  }
   render()
   $('receiptListen').hidden = !paid
+  $('receipt').classList.toggle('spoken', spoken)
   $('receipt').showModal()
+  $('receipt').scrollTop = 0
+  if (spoken) return {...data, stage:'paid'}
   if (paid) {
-    const receipt = {...data, stage:'paid'}
-    $('receiptListen').onclick = () => play(receipt, $('receiptListen'))
+    $('receiptListen').onclick = () => play({...data, stage:'paid'}, $('receiptListen'))
     $('receiptListen').click()
   }
 }
-$('pay').onclick = () => {
-  const data = purchase()
-  if (corrupt || !data.price || !data.cost) return
+
+function openReview(data, heard = '') {
+  if (corrupt || !data.price || !data.cost || document.hidden) return
   const result = preview(data)
-  if (!result.confirmation) return
+  if (!result.confirmation && !data.lite) return
   stopVoice()
-  reviewing = JSON.stringify(data)
+  const copy = homeCopy[lang], blocked = result.blocked
+  const spoken = Boolean(heard)
+  reviewing = {data, snapshot:JSON.stringify(purchase()), at:performance.now()}
+  review.classList.toggle('spoken', spoken)
+  $('spokenAmount').textContent = money(data.cost)
+  $('voiceInstruction').textContent = blocked ? '' : liteCopy[lang].prompt + (data.canRevise ? ' ' + liteCopy[lang].editHint : '')
+  $('voiceProgress').textContent = t.loading
   $('sendAmount').textContent = money(data.cost)
-  $('sendTo').textContent = payeeCopy[lang].to + ' ' + contacts[payee].name
-  $('sendId').textContent = contacts[payee].id
+  $('editAmount').setAttribute('aria-label', copy.edit + ' · ' + money(data.cost))
+  $('sendTo').textContent = contacts[data.payee].name
+  $('sendId').textContent = contacts[data.payee].id
+  $('sendFace').dataset.face = data.payee
   $('sendBefore').textContent = money(result.before)
-  $('sendLeft').textContent = money(result.left)
-  $('confirmText').textContent = result.confirmation
-  review.showModal()
-  $('replay').click()
+  $('leftLabel').textContent = result.left < 0 ? t.over : copy.after
+  $('sendLeft').textContent = money(Math.abs(result.left))
+  $('paymentState').textContent = blocked ? t.blocked : liteCopy[lang].pending
+  $('confirmText').textContent = blocked ? liteSpeech(data) : ''
+  $('heardOrder').textContent = heard ? '“' + heard + '”' : ''
+  $('confirmPay').querySelector('span').textContent = blocked ? liteCopy[lang].changeAmount :
+    copy.confirm.replace('{amount}',money(data.cost))
+  $('confirmPay').onclick = blocked ? edit : () => finish(true)
+  $('confirmVoice').hidden = android || blocked || data.cost > liteLimit
+  review.classList.toggle('blocked', blocked)
+  review.classList.toggle('overBudget', result.left < 0)
+  $('editAmount').onclick = edit
+  function edit() {
+    review.close()
+    stopVoice()
+    if (data.lite) landing.openAmount(data.payee, data.cost, data.category)
+    else $('changeAmount').click()
+  }
+  const readback = data.lite ? {...data, stage:blocked ? 'blocked' : 'sample'} : {...data, confirm:true}
+  $('replay').onclick = () => play(readback, $('replay'))
+  if (!review.open) review.showModal()
+  review.scrollTop = 0
+  if (!spoken) $('replay').click()
 }
-$('cancelReview').onclick = () => review.close()
-$('confirmPay').onclick = () => finish(true)
+
+function startTransfer(payee, amount, category = null, heard = '') {
+  const checkout = {...purchase(), comparing:compare.checked, corrupt}
+  const data = liteOrder({intent:'pay', amount, payee, category}, checkout)
+  if (!data.lite) {
+    if (data.stage === 'conflict' && checkRecipient(checkout.payee, checkout.upi) !== 'matched') countWarning(idWarningsKey)
+    if (heard) return {lang, lite:true, stage:data.stage}
+    if (!corrupt) navigate('manual')
+    $('storage').textContent = corrupt ? t.storageError : liteSpeech({lang, lite:true, stage:data.stage})
+    return
+  }
+  openReview(data, heard)
+  if (review.open && data.stage === 'blocked' && data.cost > available(data)) countWarning(blocksKey)
+  return data
+}
+
+$('pay').onclick = () => openReview(purchase())
 review.onclose = () => {
+  if (review.open) return
   reviewing = undefined
   if (activeButton === $('replay')) stopVoice()
 }
@@ -424,8 +617,11 @@ $('receipt').onclose = () => { if (activeButton === $('receiptListen')) stopVoic
 $('skip').onclick = () => finish(false)
 window.vaaniBack = () => {
   const dialog = document.querySelector('dialog[open]')
-  if (dialog) dialog.close()
-  else if (showingHistory) toggleHistory()
+  if (dialog) {
+    dialog.dispatchEvent(new Event('cancel'))
+    dialog.close()
+  }
+  else if (screen !== 'home' && (!android || screen === 'history')) navigate('home')
   else return false
   return true
 }
@@ -434,6 +630,7 @@ const playIcon = $('symbol').getAttribute('d')
 let activeButton = listen
 function voiceError(message) {
   const id = activeButton === listen ? 'error' : activeButton === $('replay') ? 'reviewError'
+    : activeButton === $('previewVoice') ? 'sampleError'
     : activeButton === $('receiptListen') ? 'receiptError' : 'toolStatus'
   $(id).textContent = message
 }
@@ -445,7 +642,9 @@ for (const height of [6,14,9,22,28,12,6,17,23,14,7,13,22,11,16,26,12,8,16,21,10,
 function voiceState(label, playing = false) {
   activeButton.setAttribute('aria-busy', String(Boolean(pending)))
   if (activeButton !== listen) {
-    activeButton.textContent = label
+    const read = activeButton.querySelector('[data-home="read"]')
+    if (read) read.textContent = label === t.listen ? homeCopy[lang].read : label
+    else activeButton.textContent = label
     return
   }
   $('voiceLabel').textContent = label
@@ -465,6 +664,7 @@ function stopVoice() {
   $('provider').textContent = 'Sarvam AI'
   $('error').textContent = ''
   $('reviewError').textContent = ''
+  $('sampleError').textContent = ''
   $('receiptError').textContent = ''
   voiceState(t.listen + ' · ' + t.name)
 }
@@ -476,7 +676,7 @@ async function loadSpeech(data, signal) {
   if (data.upi !== undefined && checkRecipient(data.payee, data.upi) !== 'matched') data = {...data, upi:''}
   if (!android) {
     return fetch('/voice', {method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify(data), signal})
+      body:JSON.stringify({...data, personality}), signal})
   }
   if (data.confirm || data.stage === 'paid' || data.upi === '' || preview(data).weekly) throw new Error(t.device)
   const key = sample(data)
@@ -508,7 +708,13 @@ async function play(data, button) {
   try {
     if (!clip) {
       voiceState(t.loading)
-      const response = await loadSpeech(data, controller.signal)
+      let response = await loadSpeech(data, controller.signal)
+      if (!response.ok && personality === 'sarcastic' && button === listen && data.price === data.cost) {
+        // The saved Sarvam line only covers a rent shortfall at a matching recipient.
+        const {left, weekly, recipient} = preview(data)
+        if (left < 0 && !weekly && recipient === 'matched')
+          response = await fetch('/assets/rent-' + data.lang + '.mp3', {signal:controller.signal})
+      }
       if (!response.ok) throw new Error(await response.text())
       const blob = await response.blob()
       if (controller.signal.aborted) return
@@ -519,7 +725,7 @@ async function play(data, button) {
     }
     await audio.play()
     if (!controller.signal.aborted) voiceState(t.pause, true)
-  } catch (error) {
+  } catch {
     if (controller.signal.aborted) return
     if (android && window.VaaniAndroid) {
       speaking = true
@@ -529,7 +735,7 @@ async function play(data, button) {
       window.VaaniAndroid.speak(data.stage === 'paid' ? paymentReceipt(data) :
         data.confirm ? result.confirmation : result.speech, tag())
     } else {
-      voiceError(lang === 'en' && error.message ? error.message : t.error)
+      voiceError(t.error)
       voiceState(t.listen)
     }
   } finally {
@@ -540,7 +746,7 @@ async function play(data, button) {
   }
 }
 listen.onclick = () => play(purchase(), listen)
-$('replay').onclick = () => play({...purchase(), confirm:true}, $('replay'))
+
 
 const refreshTracker = tracker?.initTracker({
   $, money, stopVoice,
@@ -562,6 +768,7 @@ const assistant = !android ? initAssistant({
   $, money, amount, stopVoice, play,
   state: () => ({data:purchase(), entries, corrupt}),
   apply(draft) {
+    screen = 'manual'
     category = draft.category
     note = draft.note
     receiptDate = draft.receiptDate
@@ -575,21 +782,10 @@ const assistant = !android ? initAssistant({
   }
 }) : null
 $('i4c').hidden = android
+const landing = initHome({$, navigate, amount, startTransfer})
 if (!android) initVoicePay({
-  $, money, stopVoice,
-  state: () => ({...purchase(), comparing:compare.checked, corrupt}),
-  record({price, cost, payee, upi, category}) {
-    const entry = {lite:true, price, cost, payee, upi, category, status:'paid', at:Date.now()}
-    if (compare.checked && note) Object.assign(entry, {note, receiptDate})
-    if (corrupt || !save([...entries, entry])) return false
-    if (compare.checked) {
-      compare.checked = false
-      note = ''
-      receiptDate = undefined
-    }
-    render()
-    return true
-  }
+  $, stopVoice, state:() => ({...purchase(), corrupt, review:reviewing?.data}),
+  request:startTransfer, approve:() => finish(true, true), home:() => navigate('home')
 })
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) stopVoice()

@@ -5,6 +5,8 @@ import {coworkTips, toolsCopy} from './tools-copy.mjs'
 
 const labels = [
   'ask', 'scan', 'note', 'record', 'stop', 'question', 'example', 'cheaper', 'spending',
+  'mostSpent', 'todayBudget', 'weekTrend', 'skipPurchase', 'shoesBudget', 'dailyPace',
+  'currentWeek', 'previousWeek', 'weekChange', 'ifSkip', 'fitsBudget',
   'check', 'review', 'use', 'choose', 'unsure', 'merchant', 'date', 'sample', 'upload',
   'demoOnly', 'imageHint', 'working', 'listening', 'edit', 'unavailable', 'translate',
   'compare', 'recap', 'dub', 'dubHint', 'exportNote', 'copied', 'savedNote', 'explain',
