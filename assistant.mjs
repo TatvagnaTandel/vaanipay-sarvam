@@ -36,10 +36,7 @@ export function insightText(key, data, entries, money, now = Date.now()) {
     }
     case 'shoesBudget': {
       const category = items.indexOf('shoes')
-      const price = prices[category]
-      const left = available(data) - price
-      const outcome = left < 0 ? t.over + ' ' + money(-left) : copy.fitsBudget + ' · ' + lite.after + ' ' + money(left)
-      return t.categories[category] + ' ' + money(price) + ' · ' + outcome
+      return summaryText({summary:'affordability', price:prices[category], total:available(data), category, lang})
     }
   }
 }
@@ -59,7 +56,7 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
   const insights = $('insights')
   const insightResult = $('insightResult')
   let t, copy, mode, pending, microphone, answer, recorder, timer, callEnabled = false
-  let week, dub, dubUrl, cowork
+  let week, dub, dubUrl, directReading = false, cowork
 
   $('tools').hidden = false
   fetch('/capabilities').then(r => r.json()).then(result => {
@@ -106,7 +103,12 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
     stopRecording()
     stopVoice()
   }
-  dialog.onclose = cancel
+  function close() {
+    cancel()
+    dialog.close()
+  }
+  dialog.oncancel = cancel
+  dialog.onclose = () => { if (!dialog.open) cancel() }
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return
     $('dubAudio').pause()
@@ -192,7 +194,7 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
     if (mode !== 'scan') prompt.focus()
     dialog.scrollTop = 0
   }
-  $('closeAssistant').onclick = () => dialog.close()
+  $('closeAssistant').onclick = close
   prompt.oninput = () => {
     clearAnswer()
     $('sendQuestion').disabled = !prompt.value.trim()
@@ -273,6 +275,7 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
   }
 
   function describe({intent, price, request, category}) {
+    if (intent === 'affordability') return [t.categories[category], money(price)].filter(Boolean).join(' · ')
     if (intent === 'purchase') {
       return [price && t.price + ' ' + money(price), request && t.request + ' ' + money(request),
         t.categories[category]].filter(Boolean).join(' · ')
@@ -305,6 +308,9 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
       if (intent === 'purchase') {
         const conflict = reading.category !== null && category !== reading.category
         return showDraft(price, request, conflict ? null : category)
+      }
+      if (intent === 'affordability') {
+        return showAnswer({summary:intent, total:available(data), price, category:reading.category ?? category, lang:data.lang})
       }
       if (intent === 'checkout') {
         if (!data.price || !data.cost) return status(t.invalid)
@@ -350,6 +356,7 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
     $('suggestion').replaceChildren(new Option(copy.choose,''))
     t.categories.forEach((name,i) => $('suggestion').add(new Option(name,i)))
     $('suggestion').value = suggested ?? ''
+    $('certainty').hidden = false
     $('certainty').textContent = 'Prism · ' + (t.categories[suggested] || copy.unsure)
     $('draftPrice').value = price ?? ''
     $('draftRequest').value = request ?? ''
@@ -366,8 +373,9 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
   }
 
   function updateDraft(event) {
-    if (event?.target === $('merchant')) {
-      $('suggestion').value = ''
+    if (event?.target === $('merchant')) $('suggestion').value = ''
+    if (event?.target === $('suggestion') || event?.target === $('merchant')) {
+      $('certainty').hidden = $('suggestion').value !== ''
       $('certainty').textContent = copy.unsure
     }
     const price = amount($('draftPrice'))
@@ -428,7 +436,7 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
       note:mode === 'scan' ? $('merchant').value.trim() : mode === 'note' ? prompt.value.trim() : '',
       receiptDate:mode === 'scan' ? $('date').value : undefined
     }
-    dialog.close()
+    close()
     apply(draft)
   }
 
@@ -476,13 +484,22 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
     $('dub').disabled = true
     $('weekStatus').textContent = copy.working
     try {
-      const blob = await post('/dub', {total:week.total}, controller.signal)
+      const total = week.total
+      let blob
+      try {
+        blob = await post('/dub', {total}, controller.signal)
+      } catch (error) {
+        if (error.status !== 422 || controller.signal.aborted) throw error
+        // Never play a rejected export. Read the original ledger total from a fixed Hindi template.
+        blob = await post('/voice', {summary:'hindiRecap', total, category:null, lang:'hi'}, controller.signal)
+        if (!controller.signal.aborted) directReading = true
+      }
       if (controller.signal.aborted) return
       dubUrl = URL.createObjectURL(blob)
       $('dubAudio').src = dubUrl
       $('dubAudio').hidden = false
       $('dub').textContent = t.replay
-      $('weekStatus').textContent = ''
+      $('weekStatus').textContent = directReading ? copy.directReading : ''
       if (!$('weekly').hidden && !document.hidden) await $('dubAudio').play().catch(() => {})
     } catch (error) {
       if (!controller.signal.aborted) $('weekStatus').textContent = t === languages.en ? error.message : t.error
@@ -511,11 +528,12 @@ export function initAssistant({$, money, amount, stopVoice, play, state, apply})
       dub = null
       if (dubUrl) URL.revokeObjectURL(dubUrl)
       dubUrl = null
+      directReading = false
       $('dubAudio').removeAttribute('src')
     }
     week = next
     if (!show) return
-    $('weekStatus').textContent = dub ? copy.working : ''
+    $('weekStatus').textContent = dub ? copy.working : directReading ? copy.directReading : ''
     $('dubAudio').hidden = !dubUrl
     if (dubUrl) $('dub').textContent = t.replay
     $('weekPaid').textContent = money(week.total)

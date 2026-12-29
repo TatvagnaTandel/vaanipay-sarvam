@@ -45,10 +45,10 @@ test('skipping preserves the available amount even when checkout is blocked', ()
 })
 
 test('the shoes example respects both budget limits and reports exact exhaustion', () => {
-  assert.equal(insightText('shoesBudget', data, [], money), 'Shoes ₹3,000 · Within budget · After payment ₹500')
-  assert.match(insightText('shoesBudget', {...data, weekLimit:3000}, [], money), /Within budget · After payment ₹0$/u)
-  assert.match(insightText('shoesBudget', {...data, balance:7499}, [], money), /Over budget ₹1$/u)
-  assert.match(insightText('shoesBudget', {...data, trackerSpent:600}, [], money), /Over budget ₹100$/u)
+  assert.equal(insightText('shoesBudget', data, [], money), 'Demo wallet. Available ₹3,500. Shoes ₹3,000. Within budget. After payment ₹500.')
+  assert.match(insightText('shoesBudget', {...data, weekLimit:3000}, [], money), /Within budget\. After payment ₹0\.$/u)
+  assert.match(insightText('shoesBudget', {...data, balance:7499}, [], money), /Over budget ₹1\.$/u)
+  assert.match(insightText('shoesBudget', {...data, trackerSpent:600}, [], money), /Over budget ₹100\.$/u)
 })
 
 test('every checkout language has a result for all five quick answers', () => {
