@@ -23,7 +23,8 @@ numbers.set('सौ', 100)
 numbers.set('हजार', 1000)
 numbers.set(normalizeHindi('डेढ़'), 1.5)
 numbers.set('ढाई', 2.5)
-const fractionalWords = new Set(['साढे', 'सवा', 'पौने'])
+// The demo amount is a whole number up to ₹3,500.
+const unsupportedUnits = new Set(['साढे', 'सवा', 'पौने', 'लाख', 'करोड', 'पैसा', 'पैसे', 'दशमलव'])
 
 function spokenAmount(words) {
   let amount = 0
@@ -47,19 +48,31 @@ function spokenAmount(words) {
 function verifiedSubtitle(subtitle, total) {
   const caption = normalizeHindi(subtitle.replace(/^\s*\d+\r?\n\d\d:[^\n]* --> [^\n]*$/gm, ' '))
     .replace(/[०-९]/g, digit => String(digit.charCodeAt(0) - 0x0966))
-  const words = caption.match(/[+-]?\d+(?:,\d+)*(?:\.\d+)?|₹|[\p{L}\p{M}]+|[^\s]/gu) ?? []
+    // Content Studio can join number words as पाँच-सौ-पचास. Preserve signs on digits.
+    .replace(/([\p{L}\p{M}])[-‐‑](?=[\p{L}\p{M}])/gu, '$1 ')
+  const words = caption.match(/\d+(?:,\d+)*(?:\.\d+)?|[\p{L}\p{M}]+|[^\s]/gu) ?? []
   if (!words.some(word => /^(?:डेमो|काल्पनिक|नकली|सिम(?:्य)?[ुू]ले(?:टेड|शन)|अनुकरण|अनुकृत|आभासी)$/.test(word))) return false
 
+  if (words.some(word => unsupportedUnits.has(word) ||
+    /^(?:[+−‐‑–—-]|माइनस|मायनस|ऋण|ऋणात्मक|नकारात्मक|नेगेटिव|प्लस|minus|negative|plus)$/iu.test(word))) return false
+  const rupees = /^(?:रुप(?:या|ये|ए|यें|यों|ओं)|र[ुू]पीज)$/
   const amounts = []
   for (const [index, word] of words.entries()) {
+    // Apart from the period and the article in “एक दिखावटी ख़र्च”, every number must be a price.
+    const next = words[index + 1]
+    if (!numbers.has(words[index - 1])) {
+      if ((word === '7' || word === 'सात') && /^(?:दिन|दिनों)$/.test(next)) continue
+      if (word === 'एक' && /^(?:दिखावटी|डेमो|काल्पनिक|अभ्यास)$/.test(next)) continue
+    }
+    if (/^\d/.test(word) && words[index - 1] !== '₹' && !rupees.test(next)) return false
+    if (numbers.has(word) && !numbers.has(next) && !rupees.test(next)) return false
     if (word === '₹') {
       amounts.push(digitAmount(words[index + 1]))
-    } else if (/^रुप(?:या|ये|ए|यें|यों|ओं)$/.test(word) && words[index - 2] !== '₹' && words[index + 1] !== '₹') {
+    } else if (rupees.test(word) && words[index - 2] !== '₹') {
       const previous = words[index - 1]
       let first = index
       while (numbers.has(words[first - 1])) first--
-      // shortcut: check decimal and standard cardinal forms, extend for colloquial fractional phrases when needed
-      if (fractionalWords.has(words[first - 1])) return false
+      if (first < index && /^\d/.test(words[first - 1])) return false
       amounts.push(first < index ? spokenAmount(words.slice(first, index)) : digitAmount(previous))
     }
   }
@@ -67,7 +80,7 @@ function verifiedSubtitle(subtitle, total) {
 }
 
 function digitAmount(word) {
-  return /^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(word ?? '')
+  return /^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(word ?? '')
     ? Number(word.replaceAll(',', ''))
     : NaN
 }
@@ -121,7 +134,7 @@ export async function dubRecap(total, apiKey, callerSignal) {
 
   try {
     signal.throwIfAborted()
-    const { audio } = await synthesize(`This is simulated spending. This week, you spent ${total} rupees in the demo wallet.`, apiKey, defaultModel, 'en', {signal})
+    const { audio } = await synthesize(`This is simulated spending. In the last seven days, you spent ${total} rupees in the demo wallet.`, apiKey, defaultModel, 'en', {signal})
     signal.throwIfAborted()
     const job = await api('', 'POST', {
       src_lang: 'en-IN', target_langs: ['hi-IN'], export_options: formats,

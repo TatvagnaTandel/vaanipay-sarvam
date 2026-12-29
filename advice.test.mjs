@@ -85,6 +85,79 @@ test('keeps checkout, available and history answers structured', async (t) => {
   assert.deepEqual(await interpret('How much can I spend after rent?', key), unsupported)
 })
 
+test('requires one evidenced price for an affordability reading', async (t) => {
+  let value
+  t.mock.method(globalThis, 'fetch', async () => completion(value))
+  for (const [text, price, priceSource, category, index] of [
+    ['Can I afford a 1000 rupee dinner?', 1000, '1000', 'dining', 2],
+    ['Can I afford a 1000-rupee dinner?', 1000, '1000', 'dining', 2],
+    ['Can I afford a 1,000-rupee dinner?', 1000, '1,000-rupee', 'dining', 2],
+    ['क्या मैं १२०० रुपये के कपड़े खरीद सकता हूँ?', 1200, '१२०० रुपये', 'clothing', 5],
+    ['क्या मैं इस वॉलेट से ₹500 खर्च कर सकता हूँ?', 500, '500', null, null],
+    ['શું હું ૧,૦૦૦ રૂપિયાનું ભોજન લઈ શકું?', 1000, '૧,૦૦૦', 'dining', 2],
+    ['আমি কি ১০০০ রুপি দিয়ে রাতের খাবার কিনতে পারি?', 1000, '১০০০ রুপি', 'dining', 2],
+    ['Can I afford to spend ₹1000 on dinner?', 1000, '1000', 'dining', 2],
+    ['Can I afford a ₹1,000 dinner?', 1000, '₹1,000', null, null],
+  ]) {
+    const expected = { ...unsupported, intent: 'affordability', price }
+    value = { ...expected, ...noSources, category, priceSource }
+    assert.deepEqual(await interpret(text, key), { ...expected, category:index })
+    value = { ...value, request: price, requestSource: priceSource }
+    assert.deepEqual(await interpret(text, key), unsupported)
+  }
+  value = { ...unsupported, ...noSources, intent:'affordability', price:1000, priceSource:'1000' }
+  assert.deepEqual(await interpret('Can I afford a 11000 rupee dinner?', key), unsupported)
+})
+
+test('rejects a model affordability reading with foreign currency or conflicting evidence', async (t) => {
+  let value
+  t.mock.method(globalThis, 'fetch', async () => completion(value))
+  for (const [text, priceSource, price] of [
+    ['Can I afford − 1000 rupees?', '1000', 1000],
+    ['Can I afford - INR 1000?', '1000', 1000],
+    ['क्या मैं माइनस 1000 रुपये का जूता खरीद सकता हूँ?', '1000', 1000],
+    ['क्या मैं ऋणात्मक १००० रुपये खर्च कर सकता हूँ?', '१०००', 1000],
+    ['Can I afford dinner for ₹1000 to two thousand rupees?', '1000', 1000],
+    ['Can I afford ₹1000 to two thousand?', '1000', 1000],
+    ['Can I afford a ₹1 lakh laptop?', '1', 1],
+    ['Can I afford a ₹1.5k dinner?', '1', 1],
+    ['Can I afford INR 1 thousand for dinner?', '1', 1],
+    ['क्या मैं ₹1 लाख का लैपटॉप खरीद सकता हूँ?', '1', 1],
+    ['क्या मैं ₹550 से छह सौ तक का खाना ले सकता हूँ?', '550', 550],
+    ['क्या मैं ₹550 से आठ तक खर्च कर सकता हूँ?', '550', 550],
+    ['Can I afford a 1000 dollar dinner?', '1000', 1000],
+    ['Can I afford a 1000 GBP dinner?', '1000', 1000],
+    ['Can I afford a ₩1000 dinner?', '1000', 1000],
+    ['Can I afford USD ₹1000 for dinner?', '1000', 1000],
+    ['Can I afford ₹1000 or ₹2000 for dinner?', '1000', 1000],
+    ['Can I afford ₹1000 for dinner and ₹1000 for shoes?', '1000', 1000],
+    ['Can I afford between ₹1000 and two thousand rupees?', '1000', 1000],
+    ['Can I afford a dinner for around ₹1000?', '1000', 1000],
+    ['क्या मैं ₹1000 या दो हजार रुपये के जूते ले सकता हूँ?', '1000', 1000],
+    ['Can I afford 2 dinners for ₹1000 each?', '1000', 1000],
+    ['Can I afford a thousand rupee dinner?', 'a thousand', 1000],
+    ['Can I afford a thousand rupee dinner?', 'a thousand', 900],
+    ['Can I afford that dinner?', 'dinner', 1000],
+  ]) {
+    value = { ...unsupported, ...noSources, intent:'affordability', price, priceSource }
+    assert.deepEqual(await interpret(text, key), unsupported, text)
+  }
+})
+
+test('recovers simple affordability questions misread as available and abstains on ambiguous wording', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => completion({ ...unsupported, ...noSources, intent:'available' }))
+  for (const text of ['Can I afford a 1000 rupee dinner?', 'Can I afford a 1000-rupee dinner?', 'Could I afford ₹1,000?', 'Can I afford Rs. 1000 shoes?']) {
+    assert.deepEqual(await interpret(text, key), { ...unsupported, intent:'affordability', price:1000 })
+  }
+  for (const text of [
+    'Can I afford a 1000 dollar dinner?', 'Can I afford ₹1,000 or ₹2,000?', 'Can I afford 1,00 rupees?',
+    'Can I afford a 1000.50 rupee dinner?', 'Can I afford a 100000 rupee dinner?',
+    'Can I afford a thousand rupee dinner?', 'Can I afford ₹0?', 'Can I afford ₹-1000?',
+  ]) {
+    assert.deepEqual(await interpret(text, key), unsupported, text)
+  }
+})
+
 test('uses Prism probability and abstains on a low-confidence or unknown merchant', async (t) => {
   let category
   const fetchMock = t.mock.method(globalThis, 'fetch', async () => Response.json({ answers: { category } }))

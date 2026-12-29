@@ -8,7 +8,7 @@ test('home copy covers every language and preserves placeholders and numerals', 
   const keys = [
     'search', 'speak', 'example', 'qr', 'contacts', 'upi', 'bill', 'saved', 'all', 'weekly',
     'left', 'wallet', 'profile', 'demo', 'review', 'available', 'after', 'read', 'byVoice',
-    'confirm', 'from', 'account', 'receipt', 'view', 'edit', 'amount', 'empty', 'practice',
+    'confirm', 'from', 'account', 'receipt', 'view', 'edit', 'amount', 'empty', 'practice', 'profileSettings',
     'bigger', 'file', 'camera', 'qrError', 'qrHint', 'tryQr', 'trySample', 'whole',
     'voiceHint', 'local', 'payVoice', 'chooseLanguage',
     'walletVoice', 'friendly', 'sarcastic', 'calm', 'impact', 'excess', 'budgetBlocks',

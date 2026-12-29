@@ -9,7 +9,7 @@ const labels = [
   'currentWeek', 'previousWeek', 'weekChange', 'ifSkip', 'fitsBudget',
   'check', 'review', 'use', 'choose', 'unsure', 'merchant', 'date', 'sample', 'upload',
   'demoOnly', 'imageHint', 'working', 'listening', 'edit', 'unavailable', 'translate',
-  'compare', 'recap', 'dub', 'dubHint', 'exportNote', 'copied', 'savedNote', 'explain',
+  'compare', 'recap', 'dub', 'dubHint', 'directReading', 'exportNote', 'copied', 'savedNote', 'explain',
   'cowork', 'coworkResult', 'coworkHint', 'coworkError', 'agree', 'disagree', 'draft', 'call', 'callHint', 'callError',
   'paidTotal', 'overcharges', 'addRequest',
   'enter', 'asked', 'requestedOnly', 'updated', 'onlyNotes', 'minutes',

@@ -40,6 +40,8 @@ test('dubs the source and checks Hindi amounts written as digits or words before
   const fetchMock = mockDub(t, () => `1\r\n00:00:00,000 --> 00:00:06,000\r\nयह डेमो खर्च है। ${subtitle}`)
   for (const [total, caption] of [
     [650, 'आपने ₹६५० खर्च किए।'],
+    [650, 'पिछले 7 दिनों में आपने ₹६५० रुपये खर्च किए।'],
+    [650, 'पिछले सात दिनों में आपने छह सौ पचास रुपये खर्च किए।'],
     [650, 'इस हफ़्ते, आपने डेमो वॉलेट में छह सौ पचास रुपये ख़र्च किए हैं।'],
     [3500, 'खर्च तीन हज़ार पाँच सौ रुपये है।'],
     [0, 'खर्च शून्य रुपए है।'],
@@ -55,6 +57,52 @@ test('dubs the source and checks Hindi amounts written as digits or words before
     src_lang: 'en-IN', target_langs: ['hi-IN'], export_options: ['audio', 'srt'],
     num_speakers: 1, voice_cloning: false, voice_id: 'ishita', editor_flow: false,
   })
+})
+
+test('accepts the observed ₹550 Hindi subtitle, with the same checks for hyphenated numbers', async t => {
+  let subtitle = '1\n00:00:00,027 --> 00:00:01,832\nये एक दिखावटी ख़र्च है।\n\n2\n00:00:01,915 --> 00:00:07,200\nइस हफ़्ते, आपने डेमो वॉलेट में पाँच-सौ-पचास रूपीज़ ख़र्च किए हैं।'
+  const calls = mockDub(t, () => subtitle)
+  assert.deepEqual(await dubRecap(550, key), wav)
+  for (const caption of [
+    'आपने पाँच-सौ-पचास रूपीज़ ख़र्च किए हैं।',
+    'डेमो वॉलेट में पाँच-सौ-पचपन रूपीज़।',
+    'डेमो वॉलेट में एक-हज़ार-पाँच-सौ-पचास रूपीज़।',
+    'डेमो वॉलेट में ₹550 और छह-सौ रूपीज़।',
+    'डेमो खर्च 1-पाँच-सौ-पचास रुपये।',
+    'डेमो खर्च 550.15 रूपीज़।',
+    'डेमो खर्च साढ़े-पाँच-सौ रुपये।',
+    'डेमो खर्च माइनस-पाँच-सौ-पचास रूपीज़।',
+    'डेमो खर्च −पाँच-सौ-पचास रूपीज़।',
+    'डेमो खर्च ऋणात्मक 550 रुपये।',
+    'डेमो खर्च −₹550।',
+    'डेमो खर्च -550 रुपये।',
+  ]) {
+    subtitle = caption
+    await assert.rejects(dubRecap(550, key), {status:422}, caption)
+  }
+  assert.equal(calls.mock.calls.filter(c => new URL(c.arguments[0]).pathname === '/recap.wav').length, 1)
+})
+
+test('rejects signed zero, ranges and adjacent conflicting amounts before fetching the dub', async t => {
+  let subtitle
+  const calls = mockDub(t, () => subtitle)
+  for (const [total, caption] of [
+    [0, 'डेमो खर्च ₹-०।'],
+    [550, 'डेमो खर्च ₹550-600।'],
+    [550, 'डेमो खर्च 600 रुपये ₹550।'],
+    [550, 'डेमो खर्च छह सौ रुपये ₹550।'],
+    [550, 'डेमो खर्च ₹550 से 600।'],
+    [550, 'डेमो खर्च ₹550 से छह सौ।'],
+    [550, 'डेमो खर्च छह सौ से ₹550।'],
+    [550, 'डेमो खर्च ₹550 और एक।'],
+    [1, 'डेमो खर्च ₹1 लाख।'],
+    [550, 'डेमो खर्च ₹550 हजार।'],
+    [550, 'डेमो खर्च ₹550 से साढ़े छह सौ।'],
+  ]) {
+    subtitle = caption
+    await assert.rejects(dubRecap(total, key), {status:422}, caption)
+  }
+  assert.ok(calls.mock.calls.every(c => new URL(c.arguments[0]).pathname !== '/recap.wav'))
 })
 
 test('blocks a missing simulation label or an incorrect amount', async (t) => {

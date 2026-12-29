@@ -115,6 +115,14 @@ test('spoken wallet answers use only available funds and known categories', () =
   const data = {summary:'spent', total:650, category:1, lang:'en'}
   assert.equal(summaryText(data), 'Demo wallet. Groceries. Total spent. ₹650.')
   assert.equal(summaryText({...data, summary:'available', category:null, total:0}), 'Demo wallet. Available. ₹0.')
+  const question = {summary:'affordability', total:2950, price:1000, category:2, lang:'en'}
+  assert.match(summaryText(question), /Available ₹2,950.*Dining ₹1,000.*Within budget.*After payment ₹1,950/)
+  assert.match(summaryText({...question, price:3000, category:null}), /Over budget ₹50/)
+  for (const price of [0, 100000, '1000', 1.01, null]) assert.throws(() => summaryText({...question, price}), RangeError)
+  const recap = {summary:'hindiRecap', total:550, category:null, lang:'hi'}
+  assert.match(summaryText(recap), /सात दिनों.*डेमो.*550 रुपये/)
+  assert.throws(() => summaryText({...recap, lang:'en'}), RangeError)
+  assert.throws(() => summaryText({...recap, total:-550}), RangeError)
   for (const invalid of [{summary:'available'}, {summary:'pay'}, {category:6}, {total:3501}, {total:-1}, {total:'650'}])
     assert.throws(() => summaryText({...data, ...invalid}), RangeError)
 })
@@ -238,7 +246,9 @@ test('only a separate exact confirmation phrase can approve a voice payment', ()
     }
     for (const phrase of cancelPhrases[lang]) assert.equal(liteReply(phrase + '।', lang), 'cancelled')
   }
-  for (const reply of ['', 'yes', 'no', 'do not confirm payment', 'Pay Riya 250. I confirm this payment.'])
+  for (const reply of ['', 'yes', 'no', 'do not confirm payment', 'Pay Riya 250. I confirm this payment.',
+    'I do not confirm this payment', 'I confirm this', 'I can firm this payment', 'I confirm this payment, but wait',
+    'Make it 300 and confirm payment', 'Pay Riya instead', 'Pay Riya instead and confirm payment'])
     assert.equal(liteReply(reply, 'en'), 'unclear')
   assert.equal(liteReply('Payment confirm.', 'hi'), 'confirm')
   assert.equal(liteReply('Payment confirm.', 'gu'), 'confirm')

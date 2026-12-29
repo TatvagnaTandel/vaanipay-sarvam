@@ -1,3 +1,4 @@
+import {toolsCopy} from './tools-copy.mjs'
 import {languages, narration} from './language.mjs'
 import {payeeCopy, spokenNames} from './payee-copy.mjs'
 import {liteCopy, cancelPhrases, confirmPhrases, shortCheck} from './lite-copy.mjs'
@@ -226,11 +227,24 @@ export function recap(entries, now = Date.now()) {
   return {total, categories, declined}
 }
 
-export function summaryText({summary, total, category, lang}) {
-  if (!['spent', 'available'].includes(summary) || !Number.isInteger(total) || total < 0 || total > wallet - rent ||
+export function summaryText({summary, total, category, lang, price}) {
+  if (!['spent', 'available', 'affordability', 'hindiRecap'].includes(summary) || !Number.isInteger(total) || total < 0 || total > wallet - rent ||
       typeof lang !== 'string' || !Object.hasOwn(languages, lang) ||
-      (category !== null && (summary !== 'spent' || !Number.isInteger(category) || !items[category])))
+      (category !== null && (!['spent', 'affordability'].includes(summary) || !Number.isInteger(category) || !items[category])))
     throw new RangeError('Invalid summary')
   const t = languages[lang]
+  if (summary === 'hindiRecap') {
+    if (lang !== 'hi') throw new RangeError('Invalid recap language')
+    return `पिछले सात दिनों में आपने डेमो वॉलेट से ${total} रुपये खर्च किए। यह सिर्फ़ एक अभ्यास है।`
+  }
+  if (summary === 'affordability') {
+    if (!validAmount(price)) throw new RangeError('Invalid price')
+    const money = n => '₹' + n.toLocaleString('en-IN')
+    const left = total - price
+    const outcome = left < 0 ? t.over + ' ' + money(-left) :
+      toolsCopy[lang].fitsBudget + '. ' + liteCopy[lang].after + ' ' + money(left)
+    const purchase = [t.categories[category] || t.price, money(price)].join(' ')
+    return `${t.demo}. ${t.available} ${money(total)}. ${purchase}. ${outcome}.`
+  }
   return [t.demo, t.categories[category], t[summary], '₹' + total].filter(Boolean).join('. ') + '.'
 }
