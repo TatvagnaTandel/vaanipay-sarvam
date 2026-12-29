@@ -90,7 +90,7 @@ h2 { font-size:18px; font-weight:650 }
 #outcome.angry { display:flex; align-items:center; gap:9px; color:var(--red) }
 /* The purse sheet runs left to right from listening to over budget to paid. */
 #lite[data-phase=listening] .top::before, #outcome.angry::before, .overBudget .pending::before,
-#voiceDemo::before, .accepted::before {
+#voiceDemo::before, .accepted::before, #lite[data-phase=overspend] #ring::after {
   content:""; flex:none; width:44px; aspect-ratio:1; background:url(/assets/purse.svg) center/300% 100% no-repeat
 }
 #lite[data-phase=listening] .top::before { background-position:left; width:min(44px,100%) }
@@ -496,6 +496,10 @@ dialog.flow { margin:auto; padding:0; width:min(100%,var(--width)); max-width:10
 #confirmFace { --size:50%; z-index:1 }
 #confirmFace:not([hidden]) + svg { display:none }
 #ring svg { width:50px; height:50px; z-index:1 }
+#lite[data-phase=overspend] #ring::after { width:50%; z-index:1 }
+#lite[data-phase=overspend] #ring svg { display:none }
+#lite[data-phase=overspend] #liteStatus { color:var(--red) }
+#lite[data-phase=overspend] #liteHeard { color:var(--ink); font-size:1.4rem }
 [data-phase=result] #ring { width:120px }
 #liteStatus { position:relative; font-size:2rem; letter-spacing:-.04em }
 #liteHeard,#litePrompt { font-size:1.18rem; margin:14px 0 0; text-wrap:balance }

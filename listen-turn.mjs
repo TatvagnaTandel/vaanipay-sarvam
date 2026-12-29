@@ -48,7 +48,7 @@ export async function listenTurn(signal, onListening, {channel, onLevel} = {}) {
         recorder.ondataavailable = ({ data }) => { if (data.size) chunks.push(data) }
         recorder.onerror = () => reject(new Error('Microphone recording failed.'))
         recorder.onstop = () => {
-          if (!completing || !chunks.length) return reject(new Error('The microphone returned no audio.'))
+          if (!completing || !chunks.length) return reject(Object.assign(new Error('The microphone returned no audio.'), {code:'NO_SPEECH'}))
           resolve(new Blob(chunks, { type }))
         }
 
@@ -90,7 +90,7 @@ export async function listenTurn(signal, onListening, {channel, onLevel} = {}) {
             recorder.stop()
             release()
           } else if (now - recordingStarted >= maxTurnMs) {
-            reject(new Error('That recording was too long. Try a shorter reply.'))
+            reject(Object.assign(new Error('That recording was too long. Try a shorter reply.'), {code:'NO_SPEECH'}))
           } else if (lastVoice === null && now - started >= startTimeoutMs) {
             reject(Object.assign(new Error('No speech was detected. Try again.'), { code: 'NO_SPEECH' }))
           }

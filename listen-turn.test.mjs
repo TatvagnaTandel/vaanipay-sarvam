@@ -98,23 +98,69 @@ test('switching to voice from a tap review waits for a checked readback before o
   assert.deepEqual(sent, [['/voice', {...review, lite:true, stage:'check'}]])
 })
 
-test('a quick command still offers the blocked checkout at two seconds', async t => {
+function voiceSession(t) {
   const mic = microphone(t)
   t.mock.timers.enable({apis:['setTimeout']})
   stub(t, 'document', new EventTarget())
   stub(t, 'window', new EventTarget())
-  const paths = []
-  stub(t, 'fetch', async path => {
-    paths.push(path)
-    return Response.json({text:'Pay Riya 250 rupees'})
+  const played = t.mock.fn()
+  Object.assign(AudioContext.prototype, {
+    state:'running', decodeAudioData:async () => ({length:1}),
+    createBufferSource() {
+      return {connect() {}, start() { played(); queueMicrotask(() => this.onended()) }}
+    }
   })
   const controls = {}
   const $ = id => controls[id] ??= Object.assign(new EventTarget(), {
-    hidden:true, style:{}, dataset:{}, open:false,
+    hidden:true, style:{}, dataset:{}, open:false, classList:{add() {}},
     showModal() { this.open = true }, close() { this.open = false },
   })
+  return {mic, $, played}
+}
+
+test('an unclear confirmation and a missed reply require a fresh third approval', async t => {
+  const {mic, $} = voiceSession(t)
+  const approve = t.mock.fn(() => ({stage:'paid'}))
+  const review = {lang:'en', lite:true, stage:'check', price:250, cost:250}
+  const stages = [], replies = ['maybe', '', 'I confirm this payment']
+  stub(t, 'fetch', async (path, options) => {
+    if (path === '/hear') return Response.json({text:replies.shift()})
+    stages.push(JSON.parse(options.body).stage)
+    return new Response('spoken prompt')
+  })
+  $('review').open = true
+  initVoicePay({$, stopVoice() {}, state:() => ({lang:'en', review}), approve, home() {}})
+  const turn = $('confirmVoice').onclick()
+  await new Promise(setImmediate)
+  for (let attempt = 0; attempt < 3; attempt++) {
+    assert.equal(approve.mock.callCount(), 0)
+    t.mock.timers.tick(250)
+    await new Promise(setImmediate)
+    assert.equal($('lite').dataset.phase, 'listening')
+    mic.sample(0.2, 400)
+    mic.sample(0, 1100)
+    await new Promise(setImmediate)
+  }
+  assert.deepEqual(stages, ['check', 'retryConfirm', 'retryConfirm', 'paid'])
+  assert.equal(approve.mock.callCount(), 1)
+  t.mock.timers.tick(3000)
+  await turn
+  mic.checkCleanup()
+})
+
+test('the two-second demo stops a quick command and plays the warning inside the voice dialog', async t => {
+  const {mic, $, played} = voiceSession(t)
+  const paths = []
+  stub(t, 'fetch', async (path, options) => {
+    paths.push(path)
+    if (path === '/voice') {
+      assert.equal(JSON.parse(options.body).stage, 'overspend')
+      return new Response('spoken warning')
+    }
+    return Response.json({text:'Pay Riya 250 rupees'})
+  })
   $('tryOver').click = t.mock.fn()
-  initVoicePay({$, stopVoice() {}, state:() => ({lang:'en'})})
+  initVoicePay({$, stopVoice() {}, state:() => ({lang:'en', balance:8000}), home() {}})
   const turn = $('voicePay').onclick()
   await new Promise(setImmediate)
   mic.sample(0.2, 400)
@@ -127,13 +173,18 @@ test('a quick command still offers the blocked checkout at two seconds', async t
   t.mock.timers.tick(1)
   await new Promise(setImmediate)
   assert.equal($('voiceDemo').hidden, false)
-  $('voiceDemo').onclick()
-  assert.equal($('tryOver').click.mock.callCount(), 1)
-  assert.equal($('lite').open, false)
-  mic.checkCleanup()
-  t.mock.timers.tick(1500)
+  const demo = $('voiceDemo').onclick()
+  await new Promise(setImmediate)
+  assert.equal($('tryOver').click.mock.callCount(), 0)
+  assert.equal($('lite').open, true)
+  assert.equal($('voiceDemo').hidden, true)
+  assert.equal(mic.track.stop.mock.callCount(), 1)
+  assert.equal(played.mock.callCount(), 1)
+  t.mock.timers.tick(3000)
   await turn
-  assert.deepEqual(paths, ['/hear'])
+  await demo
+  assert.deepEqual(paths, ['/hear', '/voice'])
+  assert.equal($('lite').open, false)
 })
 
 test('voice level reacts to sustained speech, then settles without another analyser', async t => {

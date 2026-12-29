@@ -160,7 +160,7 @@ export async function handleRequest(req, res) {
     try {
       if (data.lite === true) {
         speech = liteSpeech(data)
-        if (data.stage === 'voiceSample') overBudget = true
+        if (data.stage === 'voiceSample' || data.stage === 'overspend') overBudget = true
         if (data.stage === 'blocked') overBudget = preview(data).left < 0
       } else if (data.stage === 'paid' && !data.confirm) {
         speech = paymentReceipt(data)
